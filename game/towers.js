@@ -65,6 +65,12 @@ const archerTier = t => (t && t.type === "archer" && !t.keep && rules5() && ARCH
 // archers' tiers, these are only looks. Lanterns and Dragon Roosts already grow in their own way
 const LOOKS = { mage: ["Mage Tower", "Wizard's Tower", "Arcane Spire"], frost: ["Frost Spire", "Ice Spire", "Glacier Spire"], catapult: ["Catapult", "Heavy Catapult", "Trebuchet"] };
 const lookOf = lvl => lvl >= 10 ? 2 : lvl >= 5 ? 1 : 0;
+// rules v5: a Frost Spire that reaches level 15 gains frost burn. Like dragon fire, every monster in its blast keeps
+// taking damage for 3 seconds as magic that ignores armour. It's its own effect, so it stacks with dragon fire, and the
+// spire gets the credit (so Jasmine can hex a burning spire). It burns at 1.4 a second per level's worth of damage, a
+// third of what the old v4 spire's blasts would have done, so the spire stays a support tower that also wears things down
+const FROST_BURN = { from: 15, len: 3, dps: 1.4 };
+const frostBurns = t => !!t && t.type === "frost" && !t.keep && rules5() && t.lvl >= FROST_BURN.from;
 const towerName = t => archerTier(t) ? archerTier(t).name : LOOKS[t.type] ? LOOKS[t.type][lookOf(t.lvl)] : TOWERS[t.type].name;
 // a Lantern lights the grass round it: towers in its light ignore darkness and fog, and monsters in it take extra damage.
 // Lights don't add up: the brightest one wins
@@ -89,8 +95,9 @@ const litTowers = l => S.towers.filter(t => t.type !== "lantern" && Math.hypot(l
 // is worth as much per gold as a new tower, and saves a build spot and adds range). Monsters gain 0.35% health a
 // level to match (HP5), so overall difficulty stays where it was. Mages hit 25% harder so they really are the answer
 // to trolls and knights, and dragon upgrades are priced as if the roost cost 200, not 350.
-// The Frost Spire is a support tower like the Lantern: it does no damage, only chills (and so Jasmine never hexes it)
-const TUNE5 = { mage: { dmg: 40 }, frost: { dmg: 0, desc: "Does no damage. It chills everything in its blast, so monsters stay in reach of your other towers for longer.",
+// The Frost Spire is a support tower like the Lantern: it does no damage, only chills (and so Jasmine never hexes it),
+// until level 15, when it gains frost burn (FROST_BURN)
+const TUNE5 = { mage: { dmg: 40 }, frost: { dmg: 0, desc: "Chills everything in its blast, so monsters stay in reach of your other towers for longer. From level 15 its frost burns too.",
   best: "Trolls, fast wolves and riders, and bosses. Place it where your hard hitters can reach what it slows." } };
 const towerDef = k => rules5() && TUNE5[k] ? { ...TOWERS[k], ...TUNE5[k] } : TOWERS[k];
 const lvlDmg = n => Math.pow(rules5() ? 1.55 : 1.5, n);
@@ -100,8 +107,10 @@ function tStats(t) {
   if (t.type === "lantern") return { dmg: 0, range: glowReach(t), rate: 0, slow: 0, bonus: glowBonus(t) };
   const lit = t.x != null && !!lightAt(t.x, t.y), dim = (evOn("fog") || vsOn("fog") ? .8 : 1) * (sRule("gloom") || 1) * (t.x != null && inMist(t.x, t.y) ? .8 : 1);
   const spDmg = (sp.dmg || 1) * (sp.dark ? (season && season.night ? 1.25 : 1.1) : 1), tier = archerTier(t) || {};
+  const mul = (1 + .06 * perk(TYPE_PERK[t.type]) + .1 * perk("crown") + .05 * dyn()) * (evOn("wizard") ? 1.3 : 1) * (hexOn("rot") ? .85 : 1);
   return {
-    dmg: d.dmg * lvlDmg(n) * (1 + .06 * perk(TYPE_PERK[t.type]) + .1 * perk("crown") + .05 * dyn()) * (evOn("wizard") ? 1.3 : 1) * (hexOn("rot") ? .85 : 1) * spDmg * (tier.dmg || 1),
+    dmg: d.dmg * lvlDmg(n) * mul * spDmg * (tier.dmg || 1),
+    burn: frostBurns(t) ? FROST_BURN.dps * lvlDmg(n) * mul : 0,   // frost burn: damage a second, for FROST_BURN.len seconds
     range: d.range * Math.min(1.6, 1 + 0.04 * n) * (1 + TREE_BONUS * lookoutTrees(t).length + .04 * perk("eagle")) * (lit ? 1 : dim) * (sRule("sight") || 1) * (hexOn("murk") ? .85 : 1) * (sp.range || 1) * (tier.range || 1),
     rate: d.rate * Math.min(1.5, 1 + 0.03 * n) * (1 + .08 * perk("volley")) * (sp.rate || 1) * (tier.rate || 1),
     slow: d.slow ? Math.min(0.8, d.slow + 0.02 * n + .03 * perk("chill")) * (MAP.heat || 1) : 0,   // heat (Ember Peak) melts the frost
