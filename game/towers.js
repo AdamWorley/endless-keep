@@ -71,6 +71,15 @@ const lookOf = lvl => lvl >= 10 ? 2 : lvl >= 5 ? 1 : 0;
 // third of what the old v4 spire's blasts would have done, so the spire stays a support tower that also wears things down
 const FROST_BURN = { from: 15, len: 3, dps: 1.4 };
 const frostBurns = t => !!t && t.type === "frost" && !t.keep && rules5() && t.lvl >= FROST_BURN.from;
+// rules v5: a Mage Tower that reaches level 15 casts chain lightning. Each bolt that lands leaps on to the nearest monster
+// it hasn't hit yet (within reach of the last one), then once more: half damage, then a quarter. Still magic, so armour
+// can't stop it. It answers the mage's one weakness, big packs (the slimelets of the late game). Castle mages don't chain
+const MAGE_CHAIN = { from: 15, jumps: [.5, .25], reach: 90 };
+const mageChains = t => !!t && t.type === "mage" && !t.keep && rules5() && t.lvl >= MAGE_CHAIN.from;
+// rules v5: a Lantern that reaches level 15 becomes a Beacon. Its extra damage stops growing at level 6, so from there
+// upgrades only added reach; now towers in a Beacon's light also fire 10% faster. Beacons don't add up either
+const BEACON = { from: 15, rate: 1.1 };
+const isBeacon = l => !!l && l.type === "lantern" && rules5() && l.lvl >= BEACON.from;
 const towerName = t => archerTier(t) ? archerTier(t).name : LOOKS[t.type] ? LOOKS[t.type][lookOf(t.lvl)] : TOWERS[t.type].name;
 // a Lantern lights the grass round it: towers in its light ignore darkness and fog, and monsters in it take extra damage.
 // Lights don't add up: the brightest one wins
@@ -79,12 +88,22 @@ const glowReach = t => TOWERS.lantern.range * Math.min(1.6, 1 + .04 * (t.lvl - 1
 const glowBonus = t => Math.min(rules5() ? .2 : .3, .1 + .02 * (t.lvl - 1));
 // every monster hit asks this, so the Lanterns are listed once per tick (or when towers are added or sold), not per hit
 let lightList = [], lightOf = null, lightLen = -1, lightTime = -1;
-function lightAt(x, y) {
-  if (!S) return null;
+function listLights() {
   if (lightOf !== S.towers || lightLen !== S.towers.length || lightTime !== time) {
     lightOf = S.towers; lightLen = S.towers.length; lightTime = time;
-    lightList = S.towers.filter(l => l.type === "lantern").map(l => ({ l, x: l.x, y: l.y, r2: glowReach(l) ** 2, b: glowBonus(l) }));
+    lightList = S.towers.filter(l => l.type === "lantern").map(l => ({ l, x: l.x, y: l.y, r2: glowReach(l) ** 2, b: glowBonus(l), beacon: isBeacon(l) }));
   }
+}
+// is (x, y) in a Beacon's light (a level 15+ Lantern)?
+function beaconAt(x, y) {
+  if (!S) return false;
+  listLights();
+  for (const o of lightList) if (o.beacon && (o.x - x) ** 2 + (o.y - y) ** 2 <= o.r2) return true;
+  return false;
+}
+function lightAt(x, y) {
+  if (!S) return null;
+  listLights();
   let best = null, bb = -1;
   for (const o of lightList) if (o.b > bb && (o.x - x) ** 2 + (o.y - y) ** 2 <= o.r2) { best = o.l; bb = o.b; }
   return best;
@@ -104,7 +123,7 @@ const lvlDmg = n => Math.pow(rules5() ? 1.55 : 1.5, n);
 const upBase = k => k === "dragon" && rules5() ? 200 : TOWERS[k].cost;
 function tStats(t) {
   const d = towerDef(t.type), n = t.lvl - 1, sp = dragonSecret(t) || {};
-  if (t.type === "lantern") return { dmg: 0, range: glowReach(t), rate: 0, slow: 0, bonus: glowBonus(t) };
+  if (t.type === "lantern") return { dmg: 0, range: glowReach(t), rate: 0, slow: 0, bonus: glowBonus(t), beacon: isBeacon(t) ? BEACON.rate : 0 };
   const lit = t.x != null && !!lightAt(t.x, t.y), dim = (evOn("fog") || vsOn("fog") ? .8 : 1) * (sRule("gloom") || 1) * (t.x != null && inMist(t.x, t.y) ? .8 : 1);
   const spDmg = (sp.dmg || 1) * (sp.dark ? (season && season.night ? 1.25 : 1.1) : 1), tier = archerTier(t) || {};
   const mul = (1 + .06 * perk(TYPE_PERK[t.type]) + .1 * perk("crown") + .05 * dyn()) * (evOn("wizard") ? 1.3 : 1) * (hexOn("rot") ? .85 : 1);
@@ -112,9 +131,9 @@ function tStats(t) {
     dmg: d.dmg * lvlDmg(n) * mul * spDmg * (tier.dmg || 1),
     burn: frostBurns(t) ? FROST_BURN.dps * lvlDmg(n) * mul : 0,   // frost burn: damage a second, for FROST_BURN.len seconds
     range: d.range * Math.min(1.6, 1 + 0.04 * n) * (1 + TREE_BONUS * lookoutTrees(t).length + .04 * perk("eagle")) * (lit ? 1 : dim) * (sRule("sight") || 1) * (hexOn("murk") ? .85 : 1) * (sp.range || 1) * (tier.range || 1),
-    rate: d.rate * Math.min(1.5, 1 + 0.03 * n) * (1 + .08 * perk("volley")) * (sp.rate || 1) * (tier.rate || 1),
+    rate: d.rate * Math.min(1.5, 1 + 0.03 * n) * (1 + .08 * perk("volley")) * (sp.rate || 1) * (tier.rate || 1) * (t.x != null && beaconAt(t.x, t.y) ? BEACON.rate : 1),
     slow: d.slow ? Math.min(0.8, d.slow + 0.02 * n + .03 * perk("chill")) * (MAP.heat || 1) : 0,   // heat (Ember Peak) melts the frost
-    armorMul: tier.armorMul || d.armorMul || 1, airMul: tier.airMul || 1, shot: tier.shot,
+    armorMul: tier.armorMul || d.armorMul || 1, airMul: tier.airMul || 1, shot: tier.shot, chain: mageChains(t),
   };
 }
 const upCost = t => Math.round(upBase(t.type) * 0.75 * Math.pow(1.55, t.lvl - 1) * (1 - .05 * perk("masonry")));
