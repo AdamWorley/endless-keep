@@ -1651,7 +1651,7 @@ function drawCastle() {
   }
   // archers on the battlements
   if (S && S.fort.archers) {
-    const n = Math.min(4, S.fort.archers), spots = [[x + 35, y + 52], [x + 89, y + 52], [x + 14, y + 76], [x + w - 16, y + 76]];
+    const n = rules5() ? keepVolley(S.fort.archers) : Math.min(4, S.fort.archers), spots = [[x + 35, y + 52], [x + 89, y + 52], [x + 14, y + 76], [x + w - 16, y + 76]];
     for (let i = 0; i < n; i++) {
       const [ax, ay] = spots[i];
       c.fillStyle = "#3d6b3a"; ell(c, ax, ay - 3, 4.5, 5);
@@ -1869,6 +1869,7 @@ function burst(e) {
     c.d = Math.max(1, Math.min(e.path.len - 1, e.d + (i - (n - 1) / 2) * Math.max(6, e.r * 3 / n)));   // a huddle along the road, a few steps apart
     [c.x, c.y] = posAt(e.path, c.d);
     c.slowT = e.slowT; c.slowA = e.slowA;   // still cold if the parent was
+    if (e.boss || e.kin) c.kin = true;      // a boss's own slimes and slimelets: the castle's last stand counts them too
     (S.born = S.born || []).push(c);
   }
   for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, sp = 30 + Math.random() * 70; S.fx.push({ x: e.x, y: e.y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: .5, max: .5, col: "rgba(140,220,110,.9)", r: 2.6, g: 80 }); }
@@ -1980,7 +1981,7 @@ function affect(e, s) {
   }
   if (s.burn) { e.burnT = s.burnLen || 3; e.burnDps = Math.max(e.burnDps, s.dmg * .35); e.burnSrc = s.src; }
   if (s.frost) { if (!(e.frostT > 0)) e.frostDps = 0; e.frostT = FROST_BURN.len; if (s.frost >= e.frostDps) { e.frostDps = s.frost; e.frostSrc = s.src; } }   // a level 15+ Frost Spire's frost burn
-  if (s.dmg > 0) hurt(e, s.dmg * (e.fly && s.airMul ? s.airMul : 1), s.magic, s.src, s.armorMul);   // a v5 Frost Spire only chills
+  if (s.dmg > 0) hurt(e, s.dmg * (e.fly && s.airMul ? s.airMul : 1) * (s.src && s.src.keep ? lastStand(e) : 1), s.magic, s.src, s.armorMul);   // a v5 Frost Spire only chills
 }
 
 // the next level's monsters are decided in advance so "Up next" can show exactly what's coming
@@ -2134,7 +2135,7 @@ function update(dt) {
   }
   if (S.fort.archers) {
     const k = KEEP; k.lvl = 1; k.cd -= dt; k.flash = Math.max(0, k.flash - dt);
-    if (k.cd <= 0) { const st = keepStats(S.fort.archers), e = target(k, st); if (e) { fire(k, e, st); k.cd = 1 / st.rate; } else k.cd = .1; }
+    if (k.cd <= 0) { const st = keepStats(S.fort.archers), es = keepTargets(k, st, keepVolley(S.fort.archers)); if (es.length) { es.forEach(e => fire(k, e, st)); k.cd = 1 / st.rate; } else k.cd = .1; }
   }
   if (S.fort.mages) {
     const k = KEEP_MAGE; k.lvl = 1; k.cd -= dt; k.flash = Math.max(0, k.flash - dt);

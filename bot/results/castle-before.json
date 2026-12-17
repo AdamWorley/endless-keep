@@ -1,0 +1,236 @@
+{
+ "game": "1.5.0",
+ "rules": 5,
+ "at": "2026-12-17T13:42:48.694Z",
+ "games": 12,
+ "maxLevel": 150,
+ "strategies": {
+  "all-rounder": {
+   "mean": 139.3,
+   "median": 140,
+   "min": 125,
+   "max": 149,
+   "reachedCap": 0,
+   "fellIn": {
+    "Autumn": 1,
+    "Night": 5,
+    "Winter": 5,
+    "boss level": 1
+   },
+   "through": {
+    "troll": 19,
+    "slime": 4,
+    "knight": 2
+   },
+   "held": [
+    125,
+    137,
+    137,
+    137,
+    138,
+    138,
+    140,
+    142,
+    142,
+    143,
+    144,
+    149
+   ]
+  },
+  "no-archer": {
+   "mean": 120.7,
+   "median": 120,
+   "min": 118,
+   "max": 126,
+   "reachedCap": 0,
+   "fellIn": {
+    "Autumn": 6,
+    "boss level": 5,
+    "Summer": 1
+   },
+   "through": {
+    "orcrider": 3,
+    "slime": 6,
+    "troll": 11,
+    "knight": 6
+   },
+   "held": [
+    118,
+    119,
+    119,
+    119,
+    119,
+    119,
+    120,
+    121,
+    122,
+    122,
+    124,
+    126
+   ]
+  },
+  "no-catapult": {
+   "mean": 128.7,
+   "median": 128,
+   "min": 119,
+   "max": 149,
+   "reachedCap": 0,
+   "fellIn": {
+    "Autumn": 5,
+    "Winter": 2,
+    "boss level": 4,
+    "Night": 1
+   },
+   "through": {
+    "slime": 6,
+    "slimelet": 4,
+    "troll": 12
+   },
+   "held": [
+    119,
+    119,
+    119,
+    124,
+    126,
+    127,
+    128,
+    128,
+    131,
+    133,
+    141,
+    149
+   ]
+  },
+  "no-dragon": {
+   "mean": 111.5,
+   "median": 114,
+   "min": 99,
+   "max": 117,
+   "reachedCap": 0,
+   "fellIn": {
+    "boss level": 1,
+    "Summer": 9,
+    "Spring": 2
+   },
+   "through": {
+    "slime": 8,
+    "troll": 6,
+    "knight": 7
+   },
+   "held": [
+    99,
+    105,
+    107,
+    110,
+    112,
+    113,
+    114,
+    114,
+    115,
+    115,
+    117,
+    117
+   ]
+  },
+  "no-frost": {
+   "mean": 98.3,
+   "median": 99,
+   "min": 93,
+   "max": 103,
+   "reachedCap": 0,
+   "fellIn": {
+    "Spring": 3,
+    "boss level": 4,
+    "Night": 5
+   },
+   "through": {
+    "troll": 17,
+    "slime": 6,
+    "orc": 2,
+    "slimecube": 1
+   },
+   "held": [
+    93,
+    95,
+    95,
+    97,
+    98,
+    99,
+    99,
+    99,
+    99,
+    100,
+    102,
+    103
+   ]
+  },
+  "no-lantern": {
+   "mean": 123.9,
+   "median": 125,
+   "min": 118,
+   "max": 135,
+   "reachedCap": 0,
+   "fellIn": {
+    "boss level": 5,
+    "Autumn": 5,
+    "Summer": 1,
+    "Winter": 1
+   },
+   "through": {
+    "knight": 5,
+    "troll": 10,
+    "slime": 7,
+    "slimelet": 5,
+    "wyrm": 1,
+    "orc": 2
+   },
+   "held": [
+    118,
+    119,
+    119,
+    119,
+    120,
+    122,
+    125,
+    126,
+    126,
+    129,
+    129,
+    135
+   ]
+  },
+  "no-mage": {
+   "mean": 117.8,
+   "median": 119,
+   "min": 109,
+   "max": 128,
+   "reachedCap": 0,
+   "fellIn": {
+    "boss level": 4,
+    "Autumn": 4,
+    "Summer": 4
+   },
+   "through": {
+    "knight": 6,
+    "slime": 4,
+    "trollking": 1,
+    "troll": 10,
+    "orc": 3
+   },
+   "held": [
+    109,
+    109,
+    110,
+    111,
+    115,
+    117,
+    119,
+    119,
+    124,
+    125,
+    127,
+    128
+   ]
+  }
+ }
+}
