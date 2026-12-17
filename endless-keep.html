@@ -1812,15 +1812,18 @@ function spawn(item) {
   else if (g) path = ROAD;
   const e = makeFoe(d, path, L);
   if (d.k === "slime" && slimeGrow(L) < 1) youngSlime(e, slimeGrow(L));
+  if (item.esc) { const x = escortEase(item.bl || L); if (x < 1) { e.ease = x; e.hp = e.max = e.max * x; } }   // a late boss's escort
   if (g && !d.fly) { e.d = g.d; [e.x, e.y] = posAt(path, e.d); }
   if (item.bl) e.bl = item.bl;
   S.enemies.push(e);
 }
 function makeFoe(d, path, L) {
-  const base = 18, hp = base * d.hp * hpScale(L) * (d.hpMul || 1), cols = VCOLS[d.k];
+  const ease = d.boss ? bossEase(d, L) : 1, base = 18, hp = base * d.hp * hpScale(L) * (d.hpMul || 1) * ease, cols = VCOLS[d.k];
   const e = { v: Math.random(), v2: Math.random(), sz: d.boss ? 1 : .93 + Math.random() * .14, k: d.k, path, d: 0, x: -40, y: 0, hp, max: hp, spd: d.spd * (1 + Math.min(.35, L * .004)) * (0.92 + Math.random() * .16),
               armor: d.armor, gold: d.gold, fly: !!d.fly, r: d.r, col: cols ? cols[(Math.random() * cols.length) | 0] : d.col, dmg: d.dmg, regen: d.regen || 0, boss: !!d.boss, hex: d.hex || 0, hexCd: 0,
               slowT: 0, slowA: 0, burnT: 0, burnDps: 0, frostT: 0, frostDps: 0, t: Math.random() * 6, face: 1, dead: false, split: d.split || null, rise: d.rise || 0, back: d.back || 0 };
+  if (ease < 1) e.ease = ease;
+  if (d.fireStops && rules5()) e.fireStops = true;
   if (evOn("swift")) e.spd *= 1.2;
   if (hexOn("hurry")) e.spd *= 1.15;
   if (evOn("ironclad")) e.armor = Math.min(.75, e.armor + .25);
@@ -1840,6 +1843,7 @@ function burst(e) {
   for (let i = 0; i < n; i++) {
     const c = makeFoe(d, e.path, S.level);
     if (e.grow != null) { c.grow = e.grow; c.hp = c.max = c.max * slimeHp(e.grow); }
+    if (e.ease) { c.ease = e.ease; c.hp = c.max = c.max * e.ease; }   // an eased Slime Cube's slimes, and their slimelets
     c.d = Math.max(1, Math.min(e.path.len - 1, e.d + (i - (n - 1) / 2) * Math.max(6, e.r * 3 / n)));   // a huddle along the road, a few steps apart
     [c.x, c.y] = posAt(e.path, c.d);
     c.slowT = e.slowT; c.slowA = e.slowA;   // still cold if the parent was
@@ -2086,7 +2090,7 @@ function update(dt) {
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowA = 0; }
     if (e.burnT > 0) { e.burnT -= dt; if (Math.random() < .25) S.fx.push(emberFx(e)); hurt(e, e.burnDps * dt, true, e.burnSrc); if (e.dead) continue; }
     if (e.frostT > 0) { e.frostT -= dt; if (Math.random() < .25) S.fx.push(rimeFx(e)); hurt(e, e.frostDps * dt, true, e.frostSrc); if (e.dead) continue; }
-    if (e.regen) e.hp = Math.min(e.max, e.hp + e.max * e.regen * dt);
+    if (e.regen && !(e.fireStops && (e.burnT > 0 || e.frostT > 0))) e.hp = Math.min(e.max, e.hp + e.max * e.regen * dt);   // the Iron Troll King's wounds don't close while they burn
     if (e.hexCd > 0) e.hexCd -= dt;
     const px = e.x;
     const moat = S.fort.moat && !e.fly && e.x > 770 ? 1 - .12 * S.fort.moat : 1;

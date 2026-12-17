@@ -22,7 +22,7 @@ const LORE = {
   jasmine:   { lore: "Queen of the witches of the Gloaming Wood. Jasmine burns the mill, curses the bridge and turns the miller into a newt, then flies off to tell everyone how badly the village treated her.",
                tip: "She flies, so Catapults can't reach her, and each tower that hurts her is hexed silent for two seconds. Spread the damage across plenty of Archer and Mage Towers so there's always another one firing. She never hexes the castle archers or mages." },
   trollking: { lore: "The oldest troll under the mountain, crowned with whatever he sat on last. He has come down to find out why his trolls never come home.",
-               tip: "A long fight. Line the road with Frost Spires, and lean on Mage Towers: his armour blunts arrows and boulders." },
+               tip: "A long fight. Line the road with Frost Spires, and lean on Mage Towers: his armour blunts arrows and boulders. When he comes back in iron his wounds close as he walks, but not while dragon fire or frost burn is on him." },
   bigdragon: { lore: "An ancient dragon who takes your little roost as a personal insult. She flies straight for the keep and burns anything that argues.",
                tip: "She flies, so Catapults are no use. Every other tower can reach her." },
   slime:     { lore: "Nobody knows where slimes come from, but everyone knows what happens when you hit one: now there are six. They wobble up the road eating whatever they find, usually something important.",
