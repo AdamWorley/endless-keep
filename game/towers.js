@@ -126,7 +126,7 @@ function tStats(t) {
   if (t.type === "lantern") return { dmg: 0, range: glowReach(t), rate: 0, slow: 0, bonus: glowBonus(t), beacon: isBeacon(t) ? BEACON.rate : 0 };
   const lit = t.x != null && !!lightAt(t.x, t.y), dim = (evOn("fog") || vsOn("fog") ? .8 : 1) * (sRule("gloom") || 1) * (t.x != null && inMist(t.x, t.y) ? .8 : 1);
   const spDmg = (sp.dmg || 1) * (sp.dark ? (season && season.night ? 1.25 : 1.1) : 1), tier = archerTier(t) || {};
-  const mul = (1 + .06 * perk(TYPE_PERK[t.type]) + .1 * perk("crown") + .05 * dyn()) * (evOn("wizard") ? 1.3 : 1) * (hexOn("rot") ? .85 : 1);
+  const mul = (1 + .06 * perk(TYPE_PERK[t.type]) + .1 * perk("crown") + HOUSE.dmg / 100 * dyn()) * (evOn("wizard") ? 1.3 : 1) * (hexOn("rot") ? .85 : 1);
   return {
     dmg: d.dmg * lvlDmg(n) * mul * spDmg * (tier.dmg || 1),
     burn: frostBurns(t) ? FROST_BURN.dps * lvlDmg(n) * mul : 0,   // frost burn: damage a second, for FROST_BURN.len seconds
