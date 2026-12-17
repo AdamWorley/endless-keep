@@ -1906,7 +1906,7 @@ function fire(t, e, st) {
   const oy = { archer: -36, mage: -66, frost: -40, catapult: -30, dragon: -24 }[t.type];
   const s = { kind, x, y: y + oy, tgt: e, tx: e.x, ty: e.fly ? e.y - 22 : e.y, spd: { arrow: 520, bolt: 460, magic: 300, frost: 320, rock: 240, fire: 330 }[kind],
               dmg: st.dmg, magic: D.magic, splash: D.splash ? D.splash * (1 + (t.lvl - 1) * .02) * ((dragonSecret(t) || {}).splash || 1) : 0, air: D.air, slow: st.slow, burn: !!D.burn, vx: 0, vy: 0, trav: 0, d0: 1,
-              armorMul: st.armorMul || D.armorMul || 1, airMul: st.airMul || 1, src: t, stage: t.type === "dragon" ? DRAGON_STAGES.indexOf(dragonStage(t.lvl)) : 0, dark: !!(dragonSecret(t) || {}).dark, burnLen: 3 * ((dragonSecret(t) || {}).burn || 1), frost: st.burn || 0 };
+              armorMul: st.armorMul || D.armorMul || 1, airMul: st.airMul || 1, src: t, stage: t.type === "dragon" ? DRAGON_STAGES.indexOf(dragonStage(t.lvl)) : 0, dark: !!(dragonSecret(t) || {}).dark, burnLen: 3 * ((dragonSecret(t) || {}).burn || 1), frost: st.burn || 0, chain: !!st.chain };
   if (kind === "rock") { s.y = y - 14; s.tgt = null; }
   s.d0 = Math.max(1, Math.hypot(s.tx - s.x, s.ty - s.y));
   if (kind === "rock") { // lead the target a little since rocks don't home
@@ -1927,7 +1927,25 @@ function impact(s) {
     const col = { magic: "rgba(201,168,255,", frost: "rgba(180,235,250,", rock: "rgba(170,150,120,", fire: "rgba(255,150,60," }[s.kind] || "rgba(255,255,255,";
     S.fx.push({ ring: true, x: s.tx, y: s.ty, r: s.splash, life: .35, max: .35, col });
     if (s.kind === "rock") sfx("boom");
-  } else if (s.tgt && !s.tgt.dead) affect(s.tgt, s);
+  } else if (s.tgt && !s.tgt.dead) { affect(s.tgt, s); if (s.chain) chainFrom(s.tgt, s); }
+}
+// a level 15+ Mage Tower's chain lightning: from the monster it hit, leap to the nearest one not yet struck, twice
+function chainFrom(e0, s) {
+  const hit = [e0];
+  let from = e0, fy = e0.fly ? e0.y - 22 : e0.y;
+  for (const part of MAGE_CHAIN.jumps) {
+    let best = null, bd = MAGE_CHAIN.reach;
+    for (const e of S.enemies) {
+      if (e.dead || e.d <= 0 || hit.includes(e) || (e.fly && !s.air)) continue;
+      const d = Math.hypot(e.x - from.x, (e.fly ? e.y - 22 : e.y) - fy) - e.r;
+      if (d < bd) { bd = d; best = e; }
+    }
+    if (!best) return;
+    const by = best.fly ? best.y - 22 : best.y;
+    S.fx.push({ arc: true, x: from.x, y: fy, x2: best.x, y2: by, vx: 0, vy: 0, life: .25, max: .25, seed: Math.random() * 99, col: "rgba(201,168,255,.9)", r: 2 });
+    affect(best, { ...s, dmg: s.dmg * part, chain: false });
+    hit.push(best); from = best; fy = by;
+  }
 }
 function affect(e, s) {
   if (s.slow) {
@@ -2256,6 +2274,11 @@ function render() {
         const r = rng(f.seed | 0); ctx.strokeStyle = `rgba(255,248,190,${a})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(f.x + (r() - .5) * 30, f.y - 160);
         for (let i = 1; i <= 6; i++) ctx.lineTo(f.x + (r() - .5) * (i < 6 ? 22 : 0), f.y - 160 + i * 160 / 6); ctx.stroke();
         ctx.fillStyle = `rgba(255,248,190,${a * .4})`; ell(ctx, f.x, f.y, 16, 8); continue;
+      }
+      if (f.arc) {   // chain lightning leaping from one monster to the next
+        const r = rng(f.seed | 0), n = 5; ctx.strokeStyle = `rgba(226,208,255,${a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(f.x, f.y);
+        for (let i = 1; i < n; i++) ctx.lineTo(f.x + (f.x2 - f.x) * i / n + (r() - .5) * 14, f.y + (f.y2 - f.y) * i / n + (r() - .5) * 14);
+        ctx.lineTo(f.x2, f.y2); ctx.stroke(); continue;
       }
       if (f.ring) { ctx.strokeStyle = f.col + (a * .8) + ")"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (1 - a * .5), 0, Math.PI * 2); ctx.stroke(); }
       else { ctx.globalAlpha = a; ctx.fillStyle = f.col; ell(ctx, f.x, f.y, f.r, f.r); ctx.globalAlpha = 1; }
@@ -2601,6 +2624,8 @@ function renderPanel() {
     row("Light reach", Math.round(st.range), Math.round(nx.range));
     row("Extra damage", "+" + Math.round(st.bonus * 100) + "%", "+" + Math.round(nx.bonus * 100) + "%");
     kv.append(el("dt", "", "Extra damage given"), el("dd", "", fmt(t.dmg || 0)));
+    if (st.beacon) kv.append(el("dt", "", "Beacon"), el("dd", "", `Towers in its light fire ${Math.round((BEACON.rate - 1) * 100)}% faster`));
+    else if (rules5()) kv.append(el("dt", "", "Beacon"), el("dd", "", `At level ${BEACON.from}: towers in its light fire ${Math.round((BEACON.rate - 1) * 100)}% faster`));
   } else if (!towerDef(t.type).dmg) {   // a v5 Frost Spire: no damage, only the chill (and from level 15, frost burn)
     row("Slow", Math.round(st.slow * 100) + "%", Math.round(nx.slow * 100) + "%");
     if (st.burn || nx.burn) row("Frost burn", st.burn ? `${fmt(Math.round(st.burn))}/sec` : "None", `${fmt(Math.round(nx.burn))}/sec`);
@@ -2621,6 +2646,9 @@ function renderPanel() {
     kv.append(el("dt", "", "Armour"), el("dd", "", !cur ? "Blunts arrows badly" : cur.armorMul > 1 ? "Blunts arrows a little less" : "Counts no more than against any other hit"));
     if (nt) kv.append(el("dt", "", "Becomes"), el("dd", "", `${nt.name} at level ${nt.from}`));
   }
+  if (t.type === "mage" && rules5()) kv.append(el("dt", "", "Chain lightning"), el("dd", "", st.chain
+    ? `Each bolt leaps on to ${MAGE_CHAIN.jumps.length} more monsters nearby, at ${MAGE_CHAIN.jumps.map(j => Math.round(j * 100) + "%").join(" then ")} damage`
+    : `At level ${MAGE_CHAIN.from}: each bolt leaps on to more monsters nearby`));
   kv.append(el("dt", "", "Damage dealt"), el("dd", "", fmt(t.dmg || 0)), el("dt", "", "Monsters defeated"), el("dd", "", fmt(t.kills || 0)));
   }
   if (t.type === "dragon") { const nx2 = DRAGON_STAGES.find(z => z.upto >= t.lvl + 1 && z !== dragonStage(t.lvl)); if (nx2) kv.append(el("dt", "", "Grows up"), el("dd", "", `${nx2.name} at level ${DRAGON_STAGES[DRAGON_STAGES.indexOf(nx2) - 1].upto + 1}`)); }
@@ -2631,6 +2659,8 @@ function renderPanel() {
     const before = t.type === "dragon" && dragonStage(t.lvl), tierWas = archerTier(t), lookWas = LOOKS[t.type] && lookOf(t.lvl);
     t.lvl++; sfx("up");
     if (LOOKS[t.type] && lookOf(t.lvl) !== lookWas) toast(`Your ${LOOKS[t.type][lookWas]} has grown into ${/^[AEIOU]/.test(LOOKS[t.type][lookOf(t.lvl)]) ? "an" : "a"} ${LOOKS[t.type][lookOf(t.lvl)]}!`);
+    if (t.type === "mage" && mageChains(t) && t.lvl === MAGE_CHAIN.from) toast("Chain lightning! Your Arcane Spire's bolts now leap on to two more monsters nearby, and armour still can't stop them.");
+    if (t.type === "lantern" && isBeacon(t) && t.lvl === BEACON.from) toast("A Beacon! Towers in your Lantern's light now fire 10% faster.");
     if (t.type === "frost" && frostBurns(t) && t.lvl === FROST_BURN.from) toast("Frost burn! Your Glacier Spire's frost now bites like dragon fire: monsters in its blast keep taking damage, and armour can't stop it.");
     if (archerTier(t) !== tierWas) toast(archerTier(t).shot === "bolt" ? "A Dragon Ballista! Heavy bolts that hit fliers 50% harder, and armour no longer blunts them." : "Your archers take up longbows: more reach, and arrows that bite deeper into armour.");
     if (before && dragonStage(t.lvl) !== before) toast(`${dragonLabel(t)} has grown into a ${dragonStage(t.lvl).name}!`);
