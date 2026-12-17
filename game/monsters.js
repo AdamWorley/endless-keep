@@ -30,11 +30,20 @@ const foeDef = k => k === "troll" && !newRules() ? { ...ENEMIES.troll, hp: 6.5, 
 const SLIME_RAMP = 10;
 const slimeGrow = L => rules5() ? Math.max(0, Math.min(1, (L - ENEMIES.slime.from) / SLIME_RAMP)) : 1;
 const slimeHp = g => .85 + .15 * g, slimeSplit = g => 3 + Math.round(3 * g), slimeRun = g => 2 + Math.round(2 * g);
+// rules v5: past level 110 the Troll King and the Slime Cube outgrew even strong defences (bots with good heirlooms
+// killed every boss up to level 110, then the cube reached the castle at level 150 with 85% of its health and the
+// Iron Troll King at 160 with all of his). From BOSS_EASE.from they gain health more slowly: each level past it takes
+// a share (BOSS_EASE.per) off. Slimes and slimelets that burst out of an eased cube are eased just as much, so the
+// family can still be mopped up before the castle. The escort marching ahead of an eased boss is eased half as much
+// (the square root): at level 160 the Iron Troll King's guard of 8 trolls cost more hearts than he did
+const escortEase = L => { const b = bossFor(L); return Math.sqrt(bossEase(b, L)); };
+const BOSS_EASE = { from: 110, per: .96 }, TROLL_EASE = { from: 110, per: .945 };
+const bossEase = (d, L) => rules5() && d.ease && L > d.ease.from ? Math.pow(d.ease.per, L - d.ease.from) : 1;
 const BOSSES = [
   // again (rules v5): from the second time round (level 60 on) each boss comes back as a second form with one new
   // trick, and brings an escort of its own kind that grows every time round (see bossItems)
-  { key: "trollking", name: "Troll King",   hp: 26, spd: 22, armor: .25, gold: 150, r: 24, col: "#56707f", dmg: 6,
-    again: { name: "Iron Troll King", armor: .45, regen: .01, escort: "troll", aura: "#b9c9d4", desc: "He comes back in iron plate that turns arrows and boulders, and his wounds close as you watch. A troll guard marches ahead of him." } },
+  { key: "trollking", name: "Troll King",   hp: 26, spd: 22, armor: .25, gold: 150, r: 24, col: "#56707f", dmg: 6, ease: TROLL_EASE,
+    again: { name: "Iron Troll King", armor: .45, regen: .01, fireStops: true, escort: "troll", aura: "#b9c9d4", desc: "He comes back in iron plate that turns arrows and boulders, and his wounds close as you watch, unless they're burning. A troll guard marches ahead of him." } },
   { key: "bigdragon", name: "Elder Dragon", hp: 21, spd: 26, armor: .2,  gold: 200, r: 26, col: "#b8402c", dmg: 6, fly: true,
     again: { name: "The Elder Dragons", named: true, pair: true, hpMul: .6, escort: "wyvern", aura: "#ff9a5a", desc: "She comes back with her mate: two Elder Dragons at once, each a little smaller than she was alone. Wyverns fly ahead of them." } },
   { key: "wyrm",      name: "Bone Wyrm",    hp: 32, spd: 20, armor: .45, gold: 250, r: 24, col: "#e6dfcc", dmg: 6,
@@ -43,7 +52,7 @@ const BOSSES = [
   { key: "jasmine",   name: "Jasmine the Witch", hp: 18, spd: 24, armor: .1, gold: 300, r: 24, col: "#4a3a63", dmg: 6, fly: true, hex: 1.5, named: true,
     again: { name: "Jasmine, Queen of Hexes", hex: .75, escort: "bat", aura: "#c9a8ff", desc: "She hexes a tower twice as often, and a cloud of bats flies ahead of her broomstick." } },
   // rules v5, level 50: a great cube of jelly that bursts into two slimes, each of which bursts into 6 slimelets
-  { key: "slimecube", name: "Slime Cube",   hp: 22, spd: 20, armor: 0,   gold: 200, r: 24, col: "#6cc35a", dmg: 15, regen: .01, split: { k: "slime", n: 2 }, rv: 5,
+  { key: "slimecube", name: "Slime Cube",   hp: 22, spd: 20, armor: 0,   gold: 200, r: 24, col: "#6cc35a", dmg: 15, regen: .01, split: { k: "slime", n: 2 }, rv: 5, ease: BOSS_EASE,
     again: { name: "Great Slime Cube", dmg: 22, split: { k: "slime", n: 3 }, escort: "slime", aura: "#b6ef9a", desc: "Even bigger inside, it bursts into three slimes instead of two, and takes 22 hearts if it reaches the castle. Slimes ooze ahead of it." } },
 ];
 const bossList = () => rules5() ? BOSSES : BOSSES.filter(b => !b.rv);
@@ -58,7 +67,7 @@ const bossAura = k => ((BOSSES.find(b => b.key === k) || {}).again || {}).aura;
 // the boss itself (two of them for a pair)
 function bossItems(L) {
   const b = bossFor(L), q = [];
-  if (b.back && b.escort) for (let i = 0; i < Math.min(12, 2 * b.back + 2); i++) q.push({ k: b.escort, gap: .45 });
+  if (b.back && b.escort) for (let i = 0; i < Math.min(12, 2 * b.back + 2); i++) q.push({ k: b.escort, gap: .45, esc: 1 });
   for (let i = 0; i < (b.pair ? 2 : 1); i++) q.push({ k: "boss", gap: b.pair && !i ? 1.4 : 2.5 });
   return q;
 }
