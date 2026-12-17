@@ -1960,7 +1960,7 @@ function impact(s) {
     if (s.kind === "rock") sfx("boom");
   } else if (s.tgt && !s.tgt.dead) { affect(s.tgt, s); if (s.chain) chainFrom(s.tgt, s); }
 }
-// a level 15+ Mage Tower's chain lightning: from the monster it hit, leap to the nearest one not yet struck, twice
+// a level 12+ Mage Tower's chain lightning: from the monster it hit, leap to the nearest one not yet struck, twice
 function chainFrom(e0, s) {
   const hit = [e0];
   let from = e0, fy = e0.fly ? e0.y - 22 : e0.y;
@@ -1984,7 +1984,7 @@ function affect(e, s) {
     e.slowT = 1.6 * (sRule("chill") || 1); e.slowA = Math.max(e.boss ? s.slow * .5 : s.slow, e.slowA);
   }
   if (s.burn) { e.burnT = s.burnLen || 3; e.burnDps = Math.max(e.burnDps, s.dmg * .35); e.burnSrc = s.src; }
-  if (s.frost) { if (!(e.frostT > 0)) e.frostDps = 0; e.frostT = FROST_BURN.len; if (s.frost >= e.frostDps) { e.frostDps = s.frost; e.frostSrc = s.src; } }   // a level 15+ Frost Spire's frost burn
+  if (s.frost) { if (!(e.frostT > 0)) e.frostDps = 0; e.frostT = FROST_BURN.len; if (s.frost >= e.frostDps) { e.frostDps = s.frost; e.frostSrc = s.src; } }   // a level 12+ Frost Spire's frost burn
   if (s.dmg > 0) hurt(e, s.dmg * (e.fly && s.airMul ? s.airMul : 1) * (s.src && s.src.keep ? lastStand(e) : 1), s.magic, s.src, s.armorMul);   // a v5 Frost Spire only chills
 }
 
@@ -2657,7 +2657,7 @@ function renderPanel() {
     kv.append(el("dt", "", "Extra damage given"), el("dd", "", fmt(t.dmg || 0)));
     if (st.beacon) kv.append(el("dt", "", "Beacon"), el("dd", "", `Towers in its light fire ${Math.round((BEACON.rate - 1) * 100)}% faster`));
     else if (rules5()) kv.append(el("dt", "", "Beacon"), el("dd", "", `At level ${BEACON.from}: towers in its light fire ${Math.round((BEACON.rate - 1) * 100)}% faster`));
-  } else if (!towerDef(t.type).dmg) {   // a v5 Frost Spire: no damage, only the chill (and from level 15, frost burn)
+  } else if (!towerDef(t.type).dmg) {   // a v5 Frost Spire: no damage, only the chill (and from level 12, frost burn)
     row("Slow", Math.round(st.slow * 100) + "%", Math.round(nx.slow * 100) + "%");
     if (st.burn || nx.burn) row("Frost burn", st.burn ? `${fmt(Math.round(st.burn))}/sec` : "None", `${fmt(Math.round(nx.burn))}/sec`);
     row("Range", Math.round(st.range), Math.round(nx.range));
