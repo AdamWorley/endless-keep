@@ -252,6 +252,7 @@ ol.board .bd .more { font-size: .72rem; color: var(--fg-dim); }
 /* heirlooms: a crown button beside it, listing the heirlooms working in this game and what each one gives */
 .hlbtn { margin-right: -10px; }
 .hlbtn + .achbtn { margin-left: 0; }
+.hlrank { font-size: .74rem; font-weight: 800; line-height: 1; padding: 3px 7px; border-radius: 4px; white-space: nowrap; background: var(--gold); color: #3a2a08; box-shadow: inset 0 0 0 1px var(--gold-edge); }
 .hlbtn .crown { fill: var(--gold); stroke: var(--gold-edge); stroke-width: 1.2; stroke-linejoin: round; } .hlbtn .gem { fill: #c0392b; } .hlbtn .gem.b { fill: #3a7bd5; }
 .perklist span.w { grid-column: 2 / 4; font-size: .8rem; font-weight: 700; color: var(--gold); }
 .achcount .sl { display: none; }
@@ -402,6 +403,8 @@ html.lock, html.lock body { overflow: hidden; overscroll-behavior: none; height:
 .dynasty { display: grid; gap: 8px; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--gold) 14%, var(--paper-well)); box-shadow: var(--paper-deboss), inset 0 0 0 1.5px var(--gold-deep); }
 .dynasty h3 { margin: 0; font-family: var(--font-display); font-weight: 400; color: var(--head); }
 .dynasty p { font-size: .95rem; }
+.houselist { margin: 0; padding-left: 1.2em; display: grid; gap: 2px; font-size: .92rem; }
+.houselist li::marker { color: var(--gold-deep); }
 textarea.code { width: 100%; min-height: 96px; font: 12px/1.4 ui-monospace, Menlo, monospace; background: var(--well); color: var(--fg); border: 0; border-radius: 8px; padding: 8px; word-break: break-all; resize: vertical; box-shadow: var(--well-deboss); }
 /* a pending choice (heirlooms owed): the one place gold glows */
 button.glow { color: var(--gold-ink); background: color-mix(in srgb, var(--gold) 55%, var(--btn)); box-shadow: var(--gold-raise), 0 0 14px rgba(233, 185, 73, .6); }
@@ -509,7 +512,7 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
       <div class="stat gold"><span id="hGoldLbl">Gold</span><b id="hGold">0</b></div>
       <div class="stat hearts" id="hHeartsBox"><span class="lbl"><span class="ok">Castle</span><span class="lo">Low!</span></span><b id="hHearts">30/30</b></div>
     </div>
-    <button id="btnHl" class="achbtn hlbtn" title="Heirlooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 4l4.5 8L21 8l-2 11H5z" class="crown"/><circle cx="12" cy="15" r="1.8" class="gem"/><circle cx="7.5" cy="15.5" r="1.3" class="gem b"/><circle cx="16.5" cy="15.5" r="1.3" class="gem b"/></svg><span class="achlbl">Heirlooms</span><span class="achcount" id="hlCount"></span></button>
+    <button id="btnHl" class="achbtn hlbtn" title="Heirlooms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 4l4.5 8L21 8l-2 11H5z" class="crown"/><circle cx="12" cy="15" r="1.8" class="gem"/><circle cx="7.5" cy="15.5" r="1.3" class="gem b"/><circle cx="16.5" cy="15.5" r="1.3" class="gem b"/></svg><span class="achlbl">Heirlooms</span><span class="achcount" id="hlCount"></span><span class="hlrank" id="hlRank" hidden></span></button>
     <button id="btnAch" class="achbtn" title="Achievements"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h4l1 5-3 1zM17 2h-4l-1 5 3 1z" class="rib"/><circle cx="12" cy="15" r="7" class="medal"/><path d="M12 10.6l1.3 2.7 3 .4-2.2 2 .6 2.9-2.7-1.5-2.7 1.5.6-2.9-2.2-2 3-.4z" class="star"/></svg><span class="achlbl">Achievements</span><span class="achcount" id="achCount"></span></button>
   </header>
 
@@ -538,6 +541,7 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
             <button id="btnBestiary">Bestiary</button>
           </div>
           <button id="btnVersus" class="versus">Two players online: Keeper vs Dark Lord</button>
+          <p class="fine" id="houseNote" hidden></p>
           <p class="fine" id="saveNote">Your game saves after every level, so you can stop and come back.</p>
           <p class="fine" id="verNote"></p>
         </div>
@@ -955,9 +959,31 @@ const heirloomsFor = held => { let k = 0; while (heirloomLevel(k + 1) <= held) k
 const ROMAN = n => { let out = ""; for (const [v, r] of [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]) while (n >= v) { out += r; n -= v; } return out; };
 const dynastyNeed = (rank = meta.dynasty) => 15 + 5 * rank;
 const dyn = () => (S && S.dyn) || 0;
+// what a House rank gives, in one place so every screen says the same thing (the game reads these numbers too)
+const HOUSE = { dmg: 5, gold: 5, luck: 10, events: 3 };
+const houseMaxHeirlooms = () => Object.values(PERKS).reduce((a, P) => a + P.max, 0);
+const houseTop = (rank = meta.dynasty) => rank >= 99 || dynastyNeed(rank) > houseMaxHeirlooms();   // no more heirlooms exist than this rank needs
+const houseBonuses = rank => rank ? [
+  `+${HOUSE.dmg * rank}% damage from every tower`,
+  `+${HOUSE.gold * rank}% gold from monsters and level bonuses`,
+  `Rarer heirlooms offered, as if you had held out ${HOUSE.luck * rank} levels deeper`,
+  `+${2 * HOUSE.events * rank}% chance of a random event each level (up to 60%), and more of them bad`,
+] : [];
+const houseList = rank => { const ul = el("ul", "houselist"); houseBonuses(rank).forEach(t => ul.append(el("li", "", t))); return ul; };
+// giving up every heirloom: that includes the ones working in a saved game, which rises to the new rank with you
+// (before, a saved game kept its old rank and every heirloom you'd just handed over)
 function foundDynasty() {
-  if (heirloomCount() < dynastyNeed()) return;
+  if (heirloomCount() < dynastyNeed() || houseTop()) return;
   meta.dynasty++; meta.perks = {}; meta.offer = null; saveMeta(); sfx("clear");
+  let keys = [];
+  try { keys = Object.keys(localStorage).filter(k => /^ek_save(@|$)/.test(k)); } catch {}
+  for (const k of keys) {
+    const sv = ls.get(k);
+    if (!sv || !sv.level) continue;
+    sv.perks = {}; sv.dyn = meta.dynasty;
+    storeSave(sv);
+  }
+  if (S && !S.vs && !S.vsGuest) { S.perks = {}; S.dyn = meta.dynasty; }   // the game parked behind the start card, which is the saved one
   toast(`The House rises to rank ${ROMAN(meta.dynasty)}.`);
 }
 
@@ -1625,7 +1651,7 @@ function drawCastle() {
   }
   // archers on the battlements
   if (S && S.fort.archers) {
-    const n = Math.min(4, S.fort.archers), spots = [[x + 35, y + 52], [x + 89, y + 52], [x + 14, y + 76], [x + w - 16, y + 76]];
+    const n = rules5() ? keepVolley(S.fort.archers) : Math.min(4, S.fort.archers), spots = [[x + 35, y + 52], [x + 89, y + 52], [x + 14, y + 76], [x + w - 16, y + 76]];
     for (let i = 0; i < n; i++) {
       const [ax, ay] = spots[i];
       c.fillStyle = "#3d6b3a"; ell(c, ax, ay - 3, 4.5, 5);
@@ -1812,15 +1838,18 @@ function spawn(item) {
   else if (g) path = ROAD;
   const e = makeFoe(d, path, L);
   if (d.k === "slime" && slimeGrow(L) < 1) youngSlime(e, slimeGrow(L));
+  if (item.esc) { const x = escortEase(item.bl || L); if (x < 1) { e.ease = x; e.hp = e.max = e.max * x; } }   // a late boss's escort
   if (g && !d.fly) { e.d = g.d; [e.x, e.y] = posAt(path, e.d); }
   if (item.bl) e.bl = item.bl;
   S.enemies.push(e);
 }
 function makeFoe(d, path, L) {
-  const base = 18, hp = base * d.hp * hpScale(L) * (d.hpMul || 1), cols = VCOLS[d.k];
+  const ease = d.boss ? bossEase(d, L) : 1, base = 18, hp = base * d.hp * hpScale(L) * (d.hpMul || 1) * ease, cols = VCOLS[d.k];
   const e = { v: Math.random(), v2: Math.random(), sz: d.boss ? 1 : .93 + Math.random() * .14, k: d.k, path, d: 0, x: -40, y: 0, hp, max: hp, spd: d.spd * (1 + Math.min(.35, L * .004)) * (0.92 + Math.random() * .16),
               armor: d.armor, gold: d.gold, fly: !!d.fly, r: d.r, col: cols ? cols[(Math.random() * cols.length) | 0] : d.col, dmg: d.dmg, regen: d.regen || 0, boss: !!d.boss, hex: d.hex || 0, hexCd: 0,
               slowT: 0, slowA: 0, burnT: 0, burnDps: 0, frostT: 0, frostDps: 0, t: Math.random() * 6, face: 1, dead: false, split: d.split || null, rise: d.rise || 0, back: d.back || 0 };
+  if (ease < 1) e.ease = ease;
+  if (d.fireStops && rules5()) e.fireStops = true;
   if (evOn("swift")) e.spd *= 1.2;
   if (hexOn("hurry")) e.spd *= 1.15;
   if (evOn("ironclad")) e.armor = Math.min(.75, e.armor + .25);
@@ -1840,9 +1869,11 @@ function burst(e) {
   for (let i = 0; i < n; i++) {
     const c = makeFoe(d, e.path, S.level);
     if (e.grow != null) { c.grow = e.grow; c.hp = c.max = c.max * slimeHp(e.grow); }
+    if (e.ease) { c.ease = e.ease; c.hp = c.max = c.max * e.ease; }   // an eased Slime Cube's slimes, and their slimelets
     c.d = Math.max(1, Math.min(e.path.len - 1, e.d + (i - (n - 1) / 2) * Math.max(6, e.r * 3 / n)));   // a huddle along the road, a few steps apart
     [c.x, c.y] = posAt(e.path, c.d);
     c.slowT = e.slowT; c.slowA = e.slowA;   // still cold if the parent was
+    if (e.boss || e.kin) c.kin = true;      // a boss's own slimes and slimelets: the castle's last stand counts them too
     (S.born = S.born || []).push(c);
   }
   for (let i = 0; i < 14; i++) { const a = Math.random() * 6.28, sp = 30 + Math.random() * 70; S.fx.push({ x: e.x, y: e.y - 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: .5, max: .5, col: "rgba(140,220,110,.9)", r: 2.6, g: 80 }); }
@@ -1871,7 +1902,7 @@ function hurt(e, amt, magic, src, armorMul = 1) {
 function earn(g) { S.gold += g; S.stats.gold += g; }
 function kill(e, src) {
   e.dead = true;
-  const g = Math.max(1, Math.round(e.gold * goldScale(S.level) * (1 + .04 * perk("bounty") + .1 * perk("chest") + .05 * dyn() + SCAV.pct * (S.scav || 0)) * (evOn("goldrush") ? 2 : 1) * (hexOn("pinch") ? .7 : 1) * ((dragonSecret(src) || {}).gold || 1) * (S.vs && S.vs.live ? VS_TUNE.killPay : 1)));
+  const g = Math.max(1, Math.round(e.gold * goldScale(S.level) * (1 + .04 * perk("bounty") + .1 * perk("chest") + HOUSE.gold / 100 * dyn() + SCAV.pct * (S.scav || 0)) * (evOn("goldrush") ? 2 : 1) * (hexOn("pinch") ? .7 : 1) * ((dragonSecret(src) || {}).gold || 1) * (S.vs && S.vs.live ? VS_TUNE.killPay : 1)));
   earn(g); S.stats.kills++;
   if (e.split) burst(e);
   const bk = e.k === "slimelet" ? "slime" : e.k;
@@ -1954,7 +1985,7 @@ function affect(e, s) {
   }
   if (s.burn) { e.burnT = s.burnLen || 3; e.burnDps = Math.max(e.burnDps, s.dmg * .35); e.burnSrc = s.src; }
   if (s.frost) { if (!(e.frostT > 0)) e.frostDps = 0; e.frostT = FROST_BURN.len; if (s.frost >= e.frostDps) { e.frostDps = s.frost; e.frostSrc = s.src; } }   // a level 15+ Frost Spire's frost burn
-  if (s.dmg > 0) hurt(e, s.dmg * (e.fly && s.airMul ? s.airMul : 1), s.magic, s.src, s.armorMul);   // a v5 Frost Spire only chills
+  if (s.dmg > 0) hurt(e, s.dmg * (e.fly && s.airMul ? s.airMul : 1) * (s.src && s.src.keep ? lastStand(e) : 1), s.magic, s.src, s.armorMul);   // a v5 Frost Spire only chills
 }
 
 // the next level's monsters are decided in advance so "Up next" can show exactly what's coming
@@ -1991,7 +2022,7 @@ function startWave() {
 // what holding level L pays, and the message that says so: the level bonus, the treasury, the masons' mending, a
 // dragon egg hatching and saplings growing. Solo games pay it when a level is cleared, live two-player matches as the clock passes each level
 function levelRewards(L) {
-  const bonus = Math.round((15 + 4 * L) * (1 + .1 * perk("chest") + .05 * dyn()));
+  const bonus = Math.round((15 + 4 * L) * (1 + .1 * perk("chest") + HOUSE.gold / 100 * dyn()));
   earn(bonus);
   const tpay = S.treasury ? treasPay(S.treasury, L) : 0;
   if (tpay) earn(tpay);
@@ -2056,7 +2087,7 @@ function gameOver() {
     S.newBadges.forEach(id => { const a = ACH.find(x => x.id === id); if (!a) return; const d = el("div", "nb"), im = new Image(); im.src = badgeImg(id); im.alt = ""; d.append(im, document.createTextNode(a.name)); ob.append(d); });
   }
   const earned = heirloomsFor(held), next = heirloomLevel(earned + 1);
-  if (earned) { meta.picks += earned; meta.luck = held; }
+  if (earned) { meta.picks += earned; meta.luck = Math.max(meta.luck, held); }   // your deepest game: a shorter one never lowers it
   meta.runs++; saveMeta();
   $("overHeirlooms").textContent = (earned ? `You earned ${earned} heirloom${earned === 1 ? "" : "s"} to keep for future games. ` : "")
     + `Hold out to level ${next} in one game to earn ${earned ? "another" : "an heirloom"}.`;
@@ -2086,7 +2117,7 @@ function update(dt) {
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowA = 0; }
     if (e.burnT > 0) { e.burnT -= dt; if (Math.random() < .25) S.fx.push(emberFx(e)); hurt(e, e.burnDps * dt, true, e.burnSrc); if (e.dead) continue; }
     if (e.frostT > 0) { e.frostT -= dt; if (Math.random() < .25) S.fx.push(rimeFx(e)); hurt(e, e.frostDps * dt, true, e.frostSrc); if (e.dead) continue; }
-    if (e.regen) e.hp = Math.min(e.max, e.hp + e.max * e.regen * dt);
+    if (e.regen && !(e.fireStops && (e.burnT > 0 || e.frostT > 0))) e.hp = Math.min(e.max, e.hp + e.max * e.regen * dt);   // the Iron Troll King's wounds don't close while they burn
     if (e.hexCd > 0) e.hexCd -= dt;
     const px = e.x;
     const moat = S.fort.moat && !e.fly && e.x > 770 ? 1 - .12 * S.fort.moat : 1;
@@ -2108,7 +2139,7 @@ function update(dt) {
   }
   if (S.fort.archers) {
     const k = KEEP; k.lvl = 1; k.cd -= dt; k.flash = Math.max(0, k.flash - dt);
-    if (k.cd <= 0) { const st = keepStats(S.fort.archers), e = target(k, st); if (e) { fire(k, e, st); k.cd = 1 / st.rate; } else k.cd = .1; }
+    if (k.cd <= 0) { const st = keepStats(S.fort.archers), es = keepTargets(k, st, keepVolley(S.fort.archers)); if (es.length) { es.forEach(e => fire(k, e, st)); k.cd = 1 / st.rate; } else k.cd = .1; }
   }
   if (S.fort.mages) {
     const k = KEEP_MAGE; k.lvl = 1; k.cd -= dt; k.flash = Math.max(0, k.flash - dt);
@@ -2468,7 +2499,7 @@ function renderPanel() {
     const built = S.towers.length;
     p.append(el("p", "hint", built ? `${built} defender${built === 1 ? "" : "s"} on guard.` : "No defenders yet."));
     const act = Object.entries(S.perks || {});
-    if (dyn()) p.append(el("p", "hint", `House rank ${ROMAN(dyn())}: +${5 * dyn()}% tower damage and gold.`));
+    if (dyn()) p.append(el("p", "hint", `House rank ${ROMAN(dyn())}: +${HOUSE.dmg * dyn()}% tower damage, +${HOUSE.gold * dyn()}% gold. Tap the crown for more.`));
     if (act.length) p.append(el("p", "hint", "Heirlooms this game: " + act.map(([id, n]) => PERKS[id].name + (n > 1 ? ` ×${n}` : "")).join(", ") + "."));
     return;
   }
@@ -2982,7 +3013,9 @@ function showStart() {
   else { c.hidden = true; $("btnNew").classList.add("primary"); }
   const bb = $("btnHeirlooms"); bb.textContent = meta.picks ? `Choose ${meta.picks} heirloom${meta.picks === 1 ? "" : "s"}` : `Your heirlooms (${heirloomCount()})` + (meta.dynasty ? ` · House ${ROMAN(meta.dynasty)}` : "");
   bb.classList.toggle("glow", !!meta.picks);
-  renderPanel();
+  const hn = $("houseNote"), r = meta.dynasty; hn.hidden = !r;
+  hn.textContent = r ? `House rank ${ROMAN(r)}: every new game starts with +${HOUSE.dmg * r}% tower damage and +${HOUSE.gold * r}% gold, rarer heirlooms and more random events.` : "";
+  renderHl(); renderPanel();
 }
 let modalDone = null, modalFrom = null;
 function openModal(build, onClose) {
@@ -3082,7 +3115,7 @@ $("btnBeasts").addEventListener("click", () => openBestiary());
 
 // three different heirlooms, weighted by rarity; deeper runs tilt the odds toward the rarer ones
 function rollOffer() {
-  const L = meta.luck + 10 * meta.dynasty, w = { common: 60, rare: 28 + L * .15, epic: 10 + L * .12, legendary: 2 + L * .05 };
+  const L = meta.luck + HOUSE.luck * meta.dynasty, w = { common: 60, rare: 28 + L * .15, epic: 10 + L * .12, legendary: 2 + L * .05 };
   let pool = Object.keys(PERKS).filter(id => (meta.perks[id] || 0) < PERKS[id].max);
   const out = [];
   while (out.length < 3 && pool.length) {
@@ -3215,12 +3248,17 @@ function openCollection() {
       });
       card.append(ul);
     }
-    const dy = el("div", "dynasty"), have = heirloomCount(), need = dynastyNeed(), rank = meta.dynasty;
-    dy.append(el("h3", "", rank ? `House rank ${ROMAN(rank)}` : "Found a dynasty"),
-      el("p", "", (rank ? `Your house gives +${5 * rank}% tower damage and gold, and rarer heirlooms turn up more often. ` : "") +
-        `Hand the keep to a new house: you give up all your heirlooms, and your house rises to rank ${ROMAN(rank + 1)} for good (+${5 * (rank + 1)}% tower damage and gold, rarer heirlooms, but a few more random events).`));
-    const go = el("button", have >= need ? "primary" : "", have >= need ? `Found the House, rank ${ROMAN(rank + 1)}` : `Needs ${need} heirlooms (you have ${have})`);
-    go.disabled = have < need;
+    const dy = el("div", "dynasty"), have = heirloomCount(), need = dynastyNeed(), rank = meta.dynasty, top = houseTop();
+    dy.append(el("h3", "", rank ? `Your House: rank ${ROMAN(rank)}` : "Found a dynasty"));
+    if (rank) dy.append(el("p", "", `Working in every game you start:`), houseList(rank));
+    let saves = 0; try { saves = Object.keys(localStorage).filter(k => /^ek_save(@|$)/.test(k) && (ls.get(k) || {}).level).length; } catch {}
+    if (top) dy.append(el("p", "", "This is the highest rank: there aren't enough heirlooms in the keep to found another House."));
+    else {
+      dy.append(el("p", "", `Hand the keep to a new house: you give up all your heirlooms${saves ? " (in your saved game" + (saves > 1 ? "s" : "") + " too)" : ""}, and your house rises to rank ${ROMAN(rank + 1)} for good. At rank ${ROMAN(rank + 1)}:`),
+        houseList(rank + 1));
+    }
+    const go = el("button", have >= need && !top ? "primary" : "", top ? `House rank ${ROMAN(rank)}` : have >= need ? `Found the House, rank ${ROMAN(rank + 1)}` : `Needs ${need} heirlooms (you have ${have})`);
+    go.disabled = have < need || top;
     go.addEventListener("click", () => {
       if (go.dataset.sure !== "1") { go.dataset.sure = "1"; go.textContent = `Yes, give up ${have} heirlooms`; return; }
       foundDynasty(); openCollection();
@@ -3637,7 +3675,10 @@ function renderHl() {
   const run = inRunNow(), n = run ? activeHl().length : Object.keys(meta.perks).length;
   const t = `${n}`;
   if ($("hlCount").textContent !== t) $("hlCount").textContent = t;
-  $("btnHl").setAttribute("aria-label", run ? `Heirlooms in this game: ${n}` : `Your heirlooms: ${n}`);
+  // the House rank working now: this game's during a game, yours between games (none in a two-player game)
+  const rank = run ? dyn() : (S && (S.vs || S.vsGuest) ? 0 : meta.dynasty), rt = rank ? ROMAN(rank) : "", rb = $("hlRank");
+  if (rb.dataset.r !== rt) { rb.dataset.r = rt; rb.textContent = ""; if (rank) rb.append(el("span", "achlbl", "House "), rt); rb.hidden = !rank; rb.title = rank ? `House rank ${rt}` : ""; }
+  $("btnHl").setAttribute("aria-label", (run ? `Heirlooms in this game: ${n}` : `Your heirlooms: ${n}`) + (rank ? `, House rank ${rank}` : ""));
 }
 function openHl() {
   if (!inRunNow() || watchOnly()) return openCollection();
@@ -3648,7 +3689,7 @@ function openHl() {
     if (S.vs) card.append(el("p", "", "Heirlooms stay at home in two-player games, so both sides play on equal terms."));
     else if (!ids.length && !dyn()) card.append(el("p", "", "None in this game. Reach level 5 to earn your first heirloom: it helps from your next game on."));
     else card.append(el("p", "fine", "These were fixed when this game began. Heirlooms you earn now help from your next game."));
-    if (dyn()) card.append(el("p", "hint", `House rank ${ROMAN(dyn())}: +${5 * dyn()}% tower damage and gold.`));
+    if (dyn()) { const h = el("div", "dynasty"); h.append(el("h3", "", `House rank ${ROMAN(dyn())}`), houseList(dyn())); card.append(h); }
     if (ids.length && !S.vs) {
       const ul = el("ul", "perklist");
       ids.sort((a, b) => order.indexOf(PERKS[b].r) - order.indexOf(PERKS[a].r)).forEach(id => {

@@ -55,12 +55,14 @@ const rules5 = () => !S || !S.rv || S.rv >= 5;
 // rules v5: Archer Towers change as they grow. From level 5 they're Longbows: more reach, and arrows that bite a little
 // deeper into armour. From level 10 they're Dragon Ballistas: slow, heavy bolts built to bring down dragons, which hit
 // fliers 50% harder and aren't blunted by armour any more than a mage's bolt is (armour still counts, just normally).
-// The castle archers stay plain archers. Games started under older rules keep plain archers all the way up.
+// The castle archers grow the same way, by the Archer Tower level they shoot like (castle level n is tower level n + 3),
+// so they're Longbows from castle level 2 and Ballistas from castle level 7. Games started under older rules keep plain
+// archers all the way up.
 const ARCHER_TIERS = [
   { from: 10, name: "Dragon Ballista", short: "Ballista", range: 1.25, dmg: 1.6, rate: .65, armorMul: 1,   airMul: 1.5, shot: "bolt" },
   { from: 5,  name: "Longbow Tower",   short: "Longbow",  range: 1.2,  dmg: 1,   rate: 1,   armorMul: 1.3 },
 ];
-const archerTier = t => (t && t.type === "archer" && !t.keep && rules5() && ARCHER_TIERS.find(z => t.lvl >= z.from)) || null;
+const archerTier = t => (t && t.type === "archer" && rules5() && ARCHER_TIERS.find(z => t.lvl >= z.from)) || null;
 // Mage, Frost and Catapult towers change their look (and name) at levels 5 and 10, as Archer Towers do; unlike the
 // archers' tiers, these are only looks. Lanterns and Dragon Roosts already grow in their own way
 const LOOKS = { mage: ["Mage Tower", "Wizard's Tower", "Arcane Spire"], frost: ["Frost Spire", "Ice Spire", "Glacier Spire"], catapult: ["Catapult", "Heavy Catapult", "Trebuchet"] };
@@ -73,9 +75,10 @@ const FROST_BURN = { from: 15, len: 3, dps: 1.4 };
 const frostBurns = t => !!t && t.type === "frost" && !t.keep && rules5() && t.lvl >= FROST_BURN.from;
 // rules v5: a Mage Tower that reaches level 15 casts chain lightning. Each bolt that lands leaps on to the nearest monster
 // it hasn't hit yet (within reach of the last one), then once more: half damage, then a quarter. Still magic, so armour
-// can't stop it. It answers the mage's one weakness, big packs (the slimelets of the late game). Castle mages don't chain
-const MAGE_CHAIN = { from: 15, jumps: [.5, .25], reach: 90 };
-const mageChains = t => !!t && t.type === "mage" && !t.keep && rules5() && t.lvl >= MAGE_CHAIN.from;
+// can't stop it. It answers the mage's one weakness, big packs (the slimelets of the late game). Castle mages chain too,
+// from castle level 5 (keepFrom): they're one mage who only sees what reaches the gate, so they need it sooner
+const MAGE_CHAIN = { from: 15, keepFrom: 5, jumps: [.5, .25], reach: 90 };
+const mageChains = t => !!t && t.type === "mage" && rules5() && (t.keep ? t.lvl - 3 >= MAGE_CHAIN.keepFrom : t.lvl >= MAGE_CHAIN.from);
 // rules v5: a Lantern that reaches level 15 becomes a Beacon. Its extra damage stops growing at level 6, so from there
 // upgrades only added reach; now towers in a Beacon's light also fire 10% faster. Beacons don't add up either
 const BEACON = { from: 15, rate: 1.1 };
@@ -126,7 +129,7 @@ function tStats(t) {
   if (t.type === "lantern") return { dmg: 0, range: glowReach(t), rate: 0, slow: 0, bonus: glowBonus(t), beacon: isBeacon(t) ? BEACON.rate : 0 };
   const lit = t.x != null && !!lightAt(t.x, t.y), dim = (evOn("fog") || vsOn("fog") ? .8 : 1) * (sRule("gloom") || 1) * (t.x != null && inMist(t.x, t.y) ? .8 : 1);
   const spDmg = (sp.dmg || 1) * (sp.dark ? (season && season.night ? 1.25 : 1.1) : 1), tier = archerTier(t) || {};
-  const mul = (1 + .06 * perk(TYPE_PERK[t.type]) + .1 * perk("crown") + .05 * dyn()) * (evOn("wizard") ? 1.3 : 1) * (hexOn("rot") ? .85 : 1);
+  const mul = (1 + .06 * perk(TYPE_PERK[t.type]) + .1 * perk("crown") + HOUSE.dmg / 100 * dyn()) * (evOn("wizard") ? 1.3 : 1) * (hexOn("rot") ? .85 : 1);
   return {
     dmg: d.dmg * lvlDmg(n) * mul * spDmg * (tier.dmg || 1),
     burn: frostBurns(t) ? FROST_BURN.dps * lvlDmg(n) * mul : 0,   // frost burn: damage a second, for FROST_BURN.len seconds

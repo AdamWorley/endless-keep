@@ -19,7 +19,7 @@ const EVENTS = {
 const runHeirlooms = () => Object.values(S.perks || {}).reduce((a, b) => a + b, 0);
 function rollEvent(L) {
   if (L < 4 || L % 10 === 0 || S.vs) return null;
-  const nb = runHeirlooms() + 3 * dyn();
+  const nb = runHeirlooms() + HOUSE.events * dyn();
   if (Math.random() > Math.min(.6, .22 + .02 * nb)) return null;
   const w = { good: 3, choice: 3, bad: 2.5 + .35 * nb };
   // rules v5: no fog before the first night (41), when Lanterns unlock to answer it
