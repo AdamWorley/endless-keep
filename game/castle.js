@@ -27,7 +27,7 @@ const FORT = {
              } },
   // castle mages (rules v5) are the same deal for Mage Towers: level n casts like a level n + 3 Mage Tower from the keep,
   // for the price of a level n + 2 one. Slow, heavy bolts that ignore armour, for the knights and bosses that get through.
-  // From castle level 5 their bolts chain like a level 15 Mage Tower's (MAGE_CHAIN.keepFrom), for the packs that get through
+  // From castle level 5 their bolts chain like a level 12 Mage Tower's (MAGE_CHAIN.keepFrom), for the packs that get through
   mages:   { name: "Castle mages",   max: 99, cost: n => Math.round(n ? 75 * Math.pow(1.55, n + 1) : 290),
              desc: n => {
                if (!n) return `A mage in the keep's tower casts at anything near the castle, flying or not. Bolts pierce armour. It casts like a level 4 Mage Tower with long range${rules5() ? ", twice as fast" : ""}. Needs no build spot and can't be hexed. From level ${MAGE_CHAIN.keepFrom} the bolts chain to two more monsters. Last stand: bolts hit bosses harder the nearer they get to the gate, up to 2.5x.`;
