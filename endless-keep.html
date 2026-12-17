@@ -1793,6 +1793,8 @@ function drawShot(s) {
 /* ---------- simulation ---------- */
 // small per-monster variety: a few close shades of each body colour (plus little extras chosen in enemyBody from e.v / e.v2)
 const emberFx = (e, local) => ({ x: e.x + (Math.random() - .5) * e.r, y: e.y - (e.fly ? 22 : 0) - e.r * .3, vx: 0, vy: -30, life: .4, max: .4, col: Math.random() < .5 ? "#ff9a3c" : "#ffd25e", r: 2.5, local });
+// frost burn's sparks: pale blue flecks of rime that drift down, where dragon fire's embers float up
+const rimeFx = (e, local) => ({ x: e.x + (Math.random() - .5) * e.r * 1.2, y: e.y - (e.fly ? 22 : 0) - e.r * .6, vx: 0, vy: 22, life: .45, max: .45, col: Math.random() < .5 ? "#bfefff" : "#7fd0f0", r: 2.3, local });
 const VCOLS = {
   goblin: ["#7fb04a", "#8cbb52", "#71a545"], wolf: ["#9aa0a6", "#a1968a", "#8a9096"], orc: ["#6b7a3a", "#617441", "#77803c"],
   bat: ["#5b4a7a", "#684a74", "#504c7c"], troll: ["#6f8a99", "#768d88", "#6a8297"], wyvern: ["#3f8f7a", "#4c8f62", "#3f8190"],
@@ -1818,7 +1820,7 @@ function makeFoe(d, path, L) {
   const base = 18, hp = base * d.hp * hpScale(L) * (d.hpMul || 1), cols = VCOLS[d.k];
   const e = { v: Math.random(), v2: Math.random(), sz: d.boss ? 1 : .93 + Math.random() * .14, k: d.k, path, d: 0, x: -40, y: 0, hp, max: hp, spd: d.spd * (1 + Math.min(.35, L * .004)) * (0.92 + Math.random() * .16),
               armor: d.armor, gold: d.gold, fly: !!d.fly, r: d.r, col: cols ? cols[(Math.random() * cols.length) | 0] : d.col, dmg: d.dmg, regen: d.regen || 0, boss: !!d.boss, hex: d.hex || 0, hexCd: 0,
-              slowT: 0, slowA: 0, burnT: 0, burnDps: 0, t: Math.random() * 6, face: 1, dead: false, split: d.split || null, rise: d.rise || 0, back: d.back || 0 };
+              slowT: 0, slowA: 0, burnT: 0, burnDps: 0, frostT: 0, frostDps: 0, t: Math.random() * 6, face: 1, dead: false, split: d.split || null, rise: d.rise || 0, back: d.back || 0 };
   if (evOn("swift")) e.spd *= 1.2;
   if (hexOn("hurry")) e.spd *= 1.15;
   if (evOn("ironclad")) e.armor = Math.min(.75, e.armor + .25);
@@ -1859,7 +1861,7 @@ function hurt(e, amt, magic, src, armorMul = 1) {
     for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28; S.fx.push({ x: src.x, y: src.y - 30, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40 - 20, life: .5, max: .5, col: "rgba(201,168,255,.9)", r: 2.2 }); }
   }
   if (e.hp <= 1e-9 && e.rise) {   // the Undying Wyrm: down once, but not out
-    e.hp = e.max * e.rise; e.rise = 0; e.burnT = 0;
+    e.hp = e.max * e.rise; e.rise = 0; e.burnT = 0; e.frostT = 0;
     S.texts.push({ x: e.x, y: e.y - 40, txt: "It pulls itself back together!", life: 1.6, col: "#7ef0ff" }); sfx("boss");
     for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28, sp = 40 + Math.random() * 60; S.fx.push({ x: e.x, y: e.y - 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: .6, max: .6, col: "rgba(126,240,255,.9)", r: 2.6 }); }
     return;
@@ -1904,7 +1906,7 @@ function fire(t, e, st) {
   const oy = { archer: -36, mage: -66, frost: -40, catapult: -30, dragon: -24 }[t.type];
   const s = { kind, x, y: y + oy, tgt: e, tx: e.x, ty: e.fly ? e.y - 22 : e.y, spd: { arrow: 520, bolt: 460, magic: 300, frost: 320, rock: 240, fire: 330 }[kind],
               dmg: st.dmg, magic: D.magic, splash: D.splash ? D.splash * (1 + (t.lvl - 1) * .02) * ((dragonSecret(t) || {}).splash || 1) : 0, air: D.air, slow: st.slow, burn: !!D.burn, vx: 0, vy: 0, trav: 0, d0: 1,
-              armorMul: st.armorMul || D.armorMul || 1, airMul: st.airMul || 1, src: t, stage: t.type === "dragon" ? DRAGON_STAGES.indexOf(dragonStage(t.lvl)) : 0, dark: !!(dragonSecret(t) || {}).dark, burnLen: 3 * ((dragonSecret(t) || {}).burn || 1) };
+              armorMul: st.armorMul || D.armorMul || 1, airMul: st.airMul || 1, src: t, stage: t.type === "dragon" ? DRAGON_STAGES.indexOf(dragonStage(t.lvl)) : 0, dark: !!(dragonSecret(t) || {}).dark, burnLen: 3 * ((dragonSecret(t) || {}).burn || 1), frost: st.burn || 0 };
   if (kind === "rock") { s.y = y - 14; s.tgt = null; }
   s.d0 = Math.max(1, Math.hypot(s.tx - s.x, s.ty - s.y));
   if (kind === "rock") { // lead the target a little since rocks don't home
@@ -1933,6 +1935,7 @@ function affect(e, s) {
     e.slowT = 1.6 * (sRule("chill") || 1); e.slowA = Math.max(e.boss ? s.slow * .5 : s.slow, e.slowA);
   }
   if (s.burn) { e.burnT = s.burnLen || 3; e.burnDps = Math.max(e.burnDps, s.dmg * .35); e.burnSrc = s.src; }
+  if (s.frost) { if (!(e.frostT > 0)) e.frostDps = 0; e.frostT = FROST_BURN.len; if (s.frost >= e.frostDps) { e.frostDps = s.frost; e.frostSrc = s.src; } }   // a level 15+ Frost Spire's frost burn
   if (s.dmg > 0) hurt(e, s.dmg * (e.fly && s.airMul ? s.airMul : 1), s.magic, s.src, s.armorMul);   // a v5 Frost Spire only chills
 }
 
@@ -2064,6 +2067,7 @@ function update(dt) {
     e.t += dt;
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowA = 0; }
     if (e.burnT > 0) { e.burnT -= dt; if (Math.random() < .25) S.fx.push(emberFx(e)); hurt(e, e.burnDps * dt, true, e.burnSrc); if (e.dead) continue; }
+    if (e.frostT > 0) { e.frostT -= dt; if (Math.random() < .25) S.fx.push(rimeFx(e)); hurt(e, e.frostDps * dt, true, e.frostSrc); if (e.dead) continue; }
     if (e.regen) e.hp = Math.min(e.max, e.hp + e.max * e.regen * dt);
     if (e.hexCd > 0) e.hexCd -= dt;
     const px = e.x;
@@ -2597,11 +2601,14 @@ function renderPanel() {
     row("Light reach", Math.round(st.range), Math.round(nx.range));
     row("Extra damage", "+" + Math.round(st.bonus * 100) + "%", "+" + Math.round(nx.bonus * 100) + "%");
     kv.append(el("dt", "", "Extra damage given"), el("dd", "", fmt(t.dmg || 0)));
-  } else if (!towerDef(t.type).dmg) {   // a v5 Frost Spire: no damage, only the chill
+  } else if (!towerDef(t.type).dmg) {   // a v5 Frost Spire: no damage, only the chill (and from level 15, frost burn)
     row("Slow", Math.round(st.slow * 100) + "%", Math.round(nx.slow * 100) + "%");
+    if (st.burn || nx.burn) row("Frost burn", st.burn ? `${fmt(Math.round(st.burn))}/sec` : "None", `${fmt(Math.round(nx.burn))}/sec`);
     row("Range", Math.round(st.range), Math.round(nx.range));
     row("Blasts/sec", st.rate.toFixed(2), nx.rate.toFixed(2));
     kv.append(el("dt", "", "Reaches flying"), el("dd", "", d.air ? "Yes" : "No"), el("dt", "", "Monsters slowed"), el("dd", "", fmt(t.slowed || 0)));
+    if (st.burn) kv.append(el("dt", "", "Frost burn"), el("dd", "", `Monsters in its blast take ${fmt(Math.round(st.burn))} damage a second for ${FROST_BURN.len} seconds, ignoring armour`), el("dt", "", "Damage dealt"), el("dd", "", fmt(t.dmg || 0)));
+    else if (rules5()) kv.append(el("dt", "", "Frost burn"), el("dd", "", `At level ${FROST_BURN.from}: its frost burns like dragon fire, ignoring armour`));
   } else {
   row("Damage", Math.round(st.dmg), Math.round(nx.dmg));
   { const lt = lightAt(t.x, t.y); if (lt) { const lb = glowBonus(lt); row("In Lantern light", Math.round(st.dmg * (1 + lb)), Math.round(nx.dmg * (1 + lb))); } }
@@ -2624,6 +2631,7 @@ function renderPanel() {
     const before = t.type === "dragon" && dragonStage(t.lvl), tierWas = archerTier(t), lookWas = LOOKS[t.type] && lookOf(t.lvl);
     t.lvl++; sfx("up");
     if (LOOKS[t.type] && lookOf(t.lvl) !== lookWas) toast(`Your ${LOOKS[t.type][lookWas]} has grown into ${/^[AEIOU]/.test(LOOKS[t.type][lookOf(t.lvl)]) ? "an" : "a"} ${LOOKS[t.type][lookOf(t.lvl)]}!`);
+    if (t.type === "frost" && frostBurns(t) && t.lvl === FROST_BURN.from) toast("Frost burn! Your Glacier Spire's frost now bites like dragon fire: monsters in its blast keep taking damage, and armour can't stop it.");
     if (archerTier(t) !== tierWas) toast(archerTier(t).shot === "bolt" ? "A Dragon Ballista! Heavy bolts that hit fliers 50% harder, and armour no longer blunts them." : "Your archers take up longbows: more reach, and arrows that bite deeper into armour.");
     if (before && dragonStage(t.lvl) !== before) toast(`${dragonLabel(t)} has grown into a ${dragonStage(t.lvl).name}!`);
     if (t.type === "dragon" && t.lvl >= 10) unlock("greatwyrm");
@@ -4116,7 +4124,7 @@ function snapState() {
     L: S.level, ph: S.phase, hp: S.hp, mh: S.maxHp, gold: Math.floor(S.gold), fort: S.fort, hl: S.hitTotal || 0, hd: S.hitDread || 0,
     tw: S.towers.map(t => [t.type, t.lvl, r1(t.x), r1(t.y), r1(t.ang || 0), r1(t.flash || 0), t.name || "", r1(t.hexT || 0)]),
     tr: S.trees.map(t => [t.id, t.x, t.y, r1(t.s), t.tone, t.max, t.hp, r1(t.fall || 0), t.dir, t.planted == null ? null : t.planted]),
-    en: S.enemies.filter(e => !e.dead).map(e => [e.k, r1(e.d), e.path !== ROAD ? e.path.pts : 0, Math.round(e.hp), Math.round(e.max), r1(e.spd), r1(e.slowA), r1(e.slowT), r1(e.burnT), e.face, r1(e.t), r1(e.v), r1(e.v2), r1(e.sz || 1), e.col, e.r, e.boss ? 1 : 0, e.back || 0]),
+    en: S.enemies.filter(e => !e.dead).map(e => [e.k, r1(e.d), e.path !== ROAD ? e.path.pts : 0, Math.round(e.hp), Math.round(e.max), r1(e.spd), r1(e.slowA), r1(e.slowT), r1(e.burnT), e.face, r1(e.t), r1(e.v), r1(e.v2), r1(e.sz || 1), e.col, e.r, e.boss ? 1 : 0, e.back || 0, r1(e.frostT || 0)]),
     sh: S.shots.map(q => [q.kind, r1(q.x), r1(q.y), r1(q.tx), r1(q.ty), q.spd, q.stage || 0, r1(q.trav), r1(q.d0)]),
     fx: S.fx.filter(f => f.ring || f.bolt).concat(S.fx.filter(f => !f.ring && !f.bolt).slice(-40)).map(f => ({ ...f, x: r1(f.x), y: r1(f.y) })),
     tx: S.texts.slice(-16).map(q => [q.txt, r1(q.x), r1(q.y), r1(q.life), q.col]),
@@ -4163,7 +4171,7 @@ function stateFromSnap(m, keepFx = [], keepTx = []) {
     vsGuest: true, level: m.L, phase: m.ph, hp: m.hp, maxHp: m.mh, gold: m.gold, fort: m.fort, perks: {}, dyn: 0, hitTotal: m.hl || 0, hitDread: m.hd || 0,
     towers: m.tw.map(a => ({ type: a[0], lvl: a[1], x: a[2], y: a[3], ang: a[4], flash: a[5], name: a[6] || undefined, hexT: a[7] || 0 })),
     trees: m.tr.map(a => ({ id: a[0], x: a[1], y: a[2], s: a[3], tone: a[4], max: a[5], hp: a[6], fall: a[7], dir: a[8], planted: a[9], shake: 0 })),
-    enemies: m.en.map(a => { const path = a[2] ? pathFor(a[2]) : ROAD, e = { k: a[0], d: a[1], path, hp: a[3], max: a[4], spd: a[5], slowA: a[6], slowT: a[7], burnT: a[8], face: a[9], t: a[10], v: a[11], v2: a[12], sz: a[13], col: a[14], r: a[15], boss: !!a[16], back: a[17] || 0, fly: !!a[2] }; [e.x, e.y] = posAt(path, e.d); return e; }),
+    enemies: m.en.map(a => { const path = a[2] ? pathFor(a[2]) : ROAD, e = { k: a[0], d: a[1], path, hp: a[3], max: a[4], spd: a[5], slowA: a[6], slowT: a[7], burnT: a[8], face: a[9], t: a[10], v: a[11], v2: a[12], sz: a[13], col: a[14], r: a[15], boss: !!a[16], back: a[17] || 0, frostT: a[18] || 0, fly: !!a[2] }; [e.x, e.y] = posAt(path, e.d); return e; }),
     shots: m.sh.map(a => { const dx = a[3] - a[1], dy = a[4] - a[2], dd = Math.hypot(dx, dy) || 1; return { kind: a[0], x: a[1], y: a[2], tx: a[3], ty: a[4], spd: a[5], stage: a[6], trav: a[7], d0: a[8], vx: dx / dd, vy: dy / dd }; }),
     fx: m.fx.concat(keepFx), texts: m.tx.map(a => ({ txt: a[0], x: a[1], y: a[2], life: a[3], col: a[4] })).concat(keepTx),
     trees0: null, stats: {}, newBadges: [],
@@ -4176,6 +4184,7 @@ function guestTick(dt) {
     e.d = Math.min(e.path.len, e.d + e.spd * walkMul(e) * (1 - (e.slowT > 0 ? e.slowA : 0)) * (vsOn("swift") ? 1.2 : 1) * dt);
     [e.x, e.y] = posAt(e.path, e.d); if (Math.abs(e.x - px) > .01) e.face = e.x >= px ? 1 : -1;
     if (e.burnT > 0) { e.burnT -= dt; if (Math.random() < .25) S.fx.push(emberFx(e, true)); }
+    if (e.frostT > 0) { e.frostT -= dt; if (Math.random() < .25) S.fx.push(rimeFx(e, true)); }
   }
   for (const q of S.shots) { const dx = q.tx - q.x, dy = q.ty - q.y, d = Math.hypot(dx, dy), st = q.spd * dt; if (d > st) { q.x += dx / d * st; q.y += dy / d * st; q.trav += st; } }
   for (const f of S.fx) { f.life -= dt; if (!f.ring && !f.bolt) { f.x += (f.vx || 0) * dt; f.y += (f.vy || 0) * dt; if (f.g) f.vy += f.g * dt; } }
