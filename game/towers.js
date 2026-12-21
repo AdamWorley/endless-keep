@@ -139,6 +139,9 @@ function tStats(t) {
     armorMul: tier.armorMul || d.armorMul || 1, airMul: tier.airMul || 1, shot: tier.shot, chain: mageChains(t),
   };
 }
+// damage a second against one monster, kept up: each hit times shots a second, plus the fire a dragon leaves burning
+// (it refreshes with every breath, so it runs the whole time) and a level 12+ Frost Spire's frost burn
+const dpsOf = (t, st) => st.dmg * st.rate + (TOWERS[t.type].burn ? st.dmg * .35 : 0) + (st.burn || 0);
 const upCost = t => Math.round(upBase(t.type) * 0.75 * Math.pow(1.55, t.lvl - 1) * (1 - .05 * perk("masonry")));
 // rules v5: each tower of a kind already on the map makes the next one of that kind 6% dearer (the 11th archer
 // costs 64 instead of 40), so a carpet of one kind costs more than a mix, and upgrading becomes the cheaper way to grow.

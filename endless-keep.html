@@ -2575,7 +2575,7 @@ function renderPanel() {
     if (rules5()) kv.append(el("dt", "", "Each one built"), el("dd", "", `Makes the next ${Math.round(crowdOf(k) * 100)}% dearer`));
     if (k === "lantern") { add("Light reach", d.range); add("Extra damage in its light", "+" + Math.round(glowBonus({ lvl: 1 }) * 100) + "%"); }
     else if (!d.dmg) { add("Damage", "None"); add("Range", d.range); add("Blasts/sec", d.rate.toFixed(1)); add("Chills a group", d.splash ? "Yes" : "No"); add("Reaches flying", d.air ? "Yes" : "No"); }
-    else { add("Damage", d.dmg); add("Range", d.range); add("Shots/sec", d.rate.toFixed(1));
+    else { const st1 = tStats({ type: k, lvl: 1 }); add("Damage", d.dmg); add("DPS", fmt(Math.round(dpsOf({ type: k }, st1)))); add("Range", d.range); add("Shots/sec", d.rate.toFixed(1));
       add("Splash damage", d.splash ? "Yes" : "No"); add("Hits flying", d.air ? "Yes" : "No"); add("Pierces armour", d.magic ? "Yes" : "No"); }
     if (d.slow) add("Slows by", Math.round(d.slow * 100) + "%");
     if (d.burn) add("Sets foes on fire", "Yes");
@@ -2659,7 +2659,7 @@ function renderPanel() {
     else if (rules5()) kv.append(el("dt", "", "Beacon"), el("dd", "", `At level ${BEACON.from}: towers in its light fire ${Math.round((BEACON.rate - 1) * 100)}% faster`));
   } else if (!towerDef(t.type).dmg) {   // a v5 Frost Spire: no damage, only the chill (and from level 12, frost burn)
     row("Slow", Math.round(st.slow * 100) + "%", Math.round(nx.slow * 100) + "%");
-    if (st.burn || nx.burn) row("Frost burn", st.burn ? `${fmt(Math.round(st.burn))}/sec` : "None", `${fmt(Math.round(nx.burn))}/sec`);
+    { const fb = (x, tag) => x.burn ? fmt(dpsOf(t, x)) + tag : "None"; row("DPS", fb(st, st.burn ? " (frost burn)" : ""), fb(nx, st.burn ? "" : " (frost burn)")); }
     row("Range", Math.round(st.range), Math.round(nx.range));
     row("Blasts/sec", st.rate.toFixed(2), nx.rate.toFixed(2));
     kv.append(el("dt", "", "Reaches flying"), el("dd", "", d.air ? "Yes" : "No"), el("dt", "", "Monsters slowed"), el("dd", "", fmt(t.slowed || 0)));
@@ -2667,6 +2667,7 @@ function renderPanel() {
     else if (rules5()) kv.append(el("dt", "", "Frost burn"), el("dd", "", `At level ${FROST_BURN.from}: its frost burns like dragon fire, ignoring armour`));
   } else {
   row("Damage", Math.round(st.dmg), Math.round(nx.dmg));
+  row("DPS", fmt(Math.round(dpsOf(t, st))), fmt(Math.round(dpsOf(t, nx))));
   { const lt = lightAt(t.x, t.y); if (lt) { const lb = glowBonus(lt); row("In Lantern light", Math.round(st.dmg * (1 + lb)), Math.round(nx.dmg * (1 + lb))); } }
   row("Range", Math.round(st.range), Math.round(nx.range));
   row("Shots/sec", st.rate.toFixed(2), nx.rate.toFixed(2));
