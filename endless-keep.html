@@ -228,7 +228,7 @@ canvas#board:focus-visible { outline: 3px solid var(--gold); outline-offset: -3p
 .opts { display: grid; gap: 8px; }
 .confirm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .confirm p { grid-column: 1 / -1; margin: 0; }
-.kv { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-variant-numeric: tabular-nums; font-size: .95rem; }
+.kv { display: grid; grid-template-columns: fit-content(11em) minmax(0, 1fr); gap: 3px 10px; font-variant-numeric: tabular-nums; font-size: .95rem; }
 .kv dt { color: var(--fg-dim); }
 .kv dd { margin: 0; font-weight: 700; text-align: right; color: var(--fg); }
 .kv .up { color: var(--good); font-weight: 800; }
