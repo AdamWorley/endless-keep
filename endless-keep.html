@@ -470,6 +470,23 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
   .card h2 { font-size: 1.4rem; }
   .wrap.full header.top { margin-inline: 0; border-radius: 10px; }
 }
+/* the start menu has the page to itself: as tall as it needs to be, with the map you'll play beside it (under it on
+   phones) and the Hall of Heroes. Everything that only matters during a game waits until one starts */
+.startmenu[hidden] { display: none; }
+.startmenu .card { width: 100%; max-height: none; overflow: visible; }
+.wrap:has(#startCard:not([hidden])) :is(.hud, .controls, .palette, #selPanel, #upPanel) { display: none; }
+.gamecol:has(> #startCard:not([hidden])) { grid-template-columns: minmax(0, 1fr); align-items: start; }
+#startCard:not([hidden]) ~ .stagebox { pointer-events: none; container-type: normal; }
+#startCard:not([hidden]) ~ .stagebox .toast { position: fixed; bottom: max(20px, env(safe-area-inset-bottom, 0px)); z-index: 45; }
+.wrap.full:has(#startCard:not([hidden])) { display: block; overflow: auto; overscroll-behavior: contain; }
+.wrap.full:has(#startCard:not([hidden])) .layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; margin-top: 14px; }
+.wrap.full:has(#startCard:not([hidden])) .gamecol { display: grid; }
+.wrap.full:has(#startCard:not([hidden])) .stagebox { display: block; grid-column: auto; grid-row: auto; }
+.wrap.full:has(#startCard:not([hidden])) .side { grid-column: auto; grid-row: auto; overflow: visible; }
+.wrap.full:has(#startCard:not([hidden])) .stage { width: calc(100% - 2 * var(--bk) - 4px); }
+@media (min-width: 621px) { .gamecol:has(> #startCard:not([hidden])) { grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); } }
+@media (min-width: 901px) { .wrap.full:has(#startCard:not([hidden])) .layout { grid-template-columns: minmax(0, 1fr) 290px; } }
+@media (max-width: 900px) { .wrap:has(#startCard:not([hidden])) .side { grid-template-columns: minmax(0, 1fr); } }
 /* phones: the board is too short to hold a card, so an open card grows the stage instead of scrolling inside it.
    The board stays at its true shape along the top and the card sits over it, pushing the defenders bar down. */
 @media (max-width: 700px) {
@@ -525,46 +542,45 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
 
   <div class="layout">
     <div class="gamecol">
+    <div id="startCard" class="startmenu">
+      <div class="card">
+        <h2>Endless Keep</h2>
+        <p>Goblins, trolls and dragons are marching on your castle. Build defenders anywhere beside the road and see how long you can hold. There is no last level.</p>
+        <label for="pname">Your name for the leaderboard</label>
+        <input id="pname" maxlength="16" autocomplete="nickname" placeholder="e.g. Queen of the Keep">
+        <div class="row">
+          <button id="btnContinue" class="primary" hidden>Continue</button>
+          <button id="btnNew" class="primary">New game</button>
+        </div>
+        <button id="btnMaps" class="mapbtn">Map: Meadow road · change</button>
+        <button id="btnTwists" class="mapbtn">Cheats and challenges: all off</button>
+        <p class="fine" id="twistNote" hidden></p>
+        <div class="row trio">
+          <button id="btnHeirlooms">Heirlooms</button>
+          <button id="btnTransfer">Export / import</button>
+          <button id="btnBestiary">Bestiary</button>
+        </div>
+        <button id="btnVersus" class="versus">Two players online: Keeper vs Dark Lord</button>
+        <p class="fine" id="houseNote" hidden></p>
+        <p class="fine" id="saveNote">Your game saves after every level, so you can stop and come back.</p>
+        <p class="fine" id="verNote"></p>
+      </div>
+    </div>
+
+    <div id="pauseCard" class="overlay" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <p>The goblins are waiting politely.</p>
+        <div class="row"><button id="btnResume" class="primary">Resume</button><button id="btnQuit">Save &amp; leave</button></div>
+        <button id="btnSaver" aria-describedby="saverNote">Battery saver: off</button>
+        <p class="fine" id="saverNote">Battery saver draws fewer frames, so the battery lasts longer and the animation is a little less smooth.</p>
+      </div>
+    </div>
     <div class="stagebox">
     <div class="stage" id="stage">
       <div class="book" aria-hidden="true"></div><div class="sheet s1" aria-hidden="true"></div><div class="sheet s2" aria-hidden="true"></div><div class="sheet top" aria-hidden="true"></div>
       <canvas id="board" tabindex="0" aria-label="Game board: a meadow road leading to your castle. Use the arrow keys to move the cursor (hold Shift for big steps) and Enter to tap."></canvas>
       <div id="toast" class="toast" hidden aria-hidden="true"></div>
-
-      <div id="startCard" class="overlay">
-        <div class="card">
-          <h2>Endless Keep</h2>
-          <p>Goblins, trolls and dragons are marching on your castle. Build defenders anywhere beside the road and see how long you can hold. There is no last level.</p>
-          <label for="pname">Your name for the leaderboard</label>
-          <input id="pname" maxlength="16" autocomplete="nickname" placeholder="e.g. Queen of the Keep">
-          <div class="row">
-            <button id="btnContinue" class="primary" hidden>Continue</button>
-            <button id="btnNew" class="primary">New game</button>
-          </div>
-          <button id="btnMaps" class="mapbtn">Map: Meadow road · change</button>
-          <button id="btnTwists" class="mapbtn">Cheats and challenges: all off</button>
-          <p class="fine" id="twistNote" hidden></p>
-          <div class="row trio">
-            <button id="btnHeirlooms">Heirlooms</button>
-            <button id="btnTransfer">Export / import</button>
-            <button id="btnBestiary">Bestiary</button>
-          </div>
-          <button id="btnVersus" class="versus">Two players online: Keeper vs Dark Lord</button>
-          <p class="fine" id="houseNote" hidden></p>
-          <p class="fine" id="saveNote">Your game saves after every level, so you can stop and come back.</p>
-          <p class="fine" id="verNote"></p>
-        </div>
-      </div>
-
-      <div id="pauseCard" class="overlay" hidden>
-        <div class="card">
-          <h2>Paused</h2>
-          <p>The goblins are waiting politely.</p>
-          <div class="row"><button id="btnResume" class="primary">Resume</button><button id="btnQuit">Save &amp; leave</button></div>
-          <button id="btnSaver" aria-describedby="saverNote">Battery saver: off</button>
-          <p class="fine" id="saverNote">Battery saver draws fewer frames, so the battery lasts longer and the animation is a little less smooth.</p>
-        </div>
-      </div>
 
       <div id="overCard" class="overlay" hidden>
         <div class="card">
@@ -626,7 +642,7 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
 "use strict";
 // GAME_VERSION changes with any update. RULES_VERSION goes up ONLY when a balance change makes the game easier or
 // harder: each rules version gets its own leaderboard, so scores from different rules are never mixed.
-const GAME_VERSION = "1.6.0", RULES_VERSION = 5;   // v2: special dragon names give bonuses; v3: dragon names must be unique, slower heirlooms, rebalanced towers, tougher monsters after level 50; v4: seasons change the rules, Lanterns, trolls a little easier; v5: Longbows and the Dragon Ballista, castle mages, Lauren
+const GAME_VERSION = "1.6.1", RULES_VERSION = 5;   // v2: special dragon names give bonuses; v3: dragon names must be unique, slower heirlooms, rebalanced towers, tougher monsters after level 50; v4: seasons change the rules, Lanterns, trolls a little easier; v5: Longbows and the Dragon Ballista, castle mages, Lauren
 const W = 960, H = 560;
 const $ = id => document.getElementById(id);
 const cv = $("board"), ctx = cv.getContext("2d", { alpha: false });  // opaque: the browser needn't blend the board with the page behind it
@@ -3030,7 +3046,10 @@ function readName() {
   else { playerName = n; $("pname").value = n; }
   ls.set("ek_name", playerName);
 }
+// the start menu and the game are different heights: going from one to the other starts at the top
+const toTop = () => { $("wrap").scrollIntoView({ block: "start" }); $("wrap").scrollTop = 0; };
 function showStart() {
+  if ($("startCard").hidden) toTop();
   $("startCard").hidden = false; $("overCard").hidden = true; resetHits();
   const cm = chosenMap(); savedGame = savedFor(cm); $("btnMaps").textContent = `Map: ${cm.name} · change`; boardFollow(cm.builtin ? cm.id : "meadow");
   if (!S || S.phase === "over" || S.vs || S.vsGuest || !S.towers.length) { if (MAP !== cm) { setMap(cm); if (S) S.trees = freshTrees(); buildBg(); } }   // the board behind shows the map you'll play
@@ -3371,7 +3390,7 @@ function begin(sv) {
   }
   if (sv && sv.name && !playerName) { playerName = sv.name; }
   lbStartRun();
-  sel = null; paused = false; S.nextT = 6;
+  sel = null; paused = false; S.nextT = 6; toTop();
   $("startCard").hidden = true; $("overCard").hidden = true;
   renderPanel(); renderUpNext(); updateHud(); renderBoard(); boardFollow(S.mid || "meadow");
   seasonI = seasonIdx(S.level); season = SEASONS[seasonI]; buildBg(); amb = []; fadeT = 0;
