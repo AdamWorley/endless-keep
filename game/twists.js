@@ -26,16 +26,15 @@ const ALL_FIVE = { name: "The full gauntlet", goal: 10, badge: "ch-all", wins: "
 // each cheat won by a challenge says which one
 for (const id of CHALLENGES) { const c = TWISTS[id], w = TWISTS[c.wins]; w.how = `Reach level ${c.goal} with ${c.name} on from level 1.`; w.open = b => b.has(c.badge); }
 TWISTS.ally.how = `Reach level ${ALL_FIVE.goal} with all five challenges on from level 1.`; TWISTS.ally.open = b => b.has(ALL_FIVE.badge);
-// the Blue Lantern Card is for people who look after others: earn a stamp for each kind of service, or, if that's your
-// job in real life, just say so. Nobody checks, and it's only remembered on this device (never sent or exported)
+// the Blue Lantern Card is for people who look after others: earn a stamp for each kind of service in
+// the game. It's about how you play, so it never asks what anyone does in real life
 const STAMPS = [
   { name: "Healer",      desc: "Mend 100 castle hearts across all your games.", got: () => (meta.deeds.mended || 0) >= 100, sofar: () => `${Math.min(100, meta.deeds.mended || 0)} of 100` },
   { name: "Firefighter", desc: "Defeat the Elder Dragon.", got: b => b.has("bigdragon") },
   { name: "Constable",   desc: "Refuse the goblin toll, then clear that level without losing a heart.", got: () => !!meta.deeds.constable },
   { name: "Night shift", desc: "Hold the keep through a whole night, to the end of level 50.", got: b => b.has("lv50") },
 ];
-const cardPass = () => ls.get("ek_bluelight") === true;
-TWISTS.card.how = "Earn all four service stamps."; TWISTS.card.open = b => cardPass() || STAMPS.every(s => s.got(b));
+TWISTS.card.how = "Earn all four service stamps."; TWISTS.card.open = b => STAMPS.every(s => s.got(b));
 
 const twOn = id => !!(S && S.tw && S.tw.includes(id));
 const twOpen = (id, b = myBadges()) => TWISTS[id].open(b);
@@ -245,14 +244,11 @@ function openTwists() {
     card.append(el("h3", "", "Challenges"), list("challenge"),
       el("p", "fine", b.has(ALL_FIVE.badge) ? "You beat all five at once. The Elder Dragon is impressed." : `${ALL_FIVE.name}: reach level ${ALL_FIVE.goal} with all five on from level 1 to win a badge and ${TWISTS[ALL_FIVE.wins].name}.`),
       el("h3", "", "Cheats"), list("cheat"));
-    // the card's stamps, and the tick for people who do these jobs for real
-    if (!twOpen("card", b) || cardPass()) {
+    // the card's stamps, until you have them all
+    if (!twOpen("card", b)) {
       const box = el("div", "event"), ul = el("ul", "stamps"); box.append(el("b", "", "Blue Lantern Card stamps"), el("span", "", "For people who look after others. Earn all four:"));
       STAMPS.forEach(s => { const got = s.got(b), li = el("li", got ? "got" : ""); li.append(el("b", "", `${got ? "✓ " : ""}${s.name}`), el("span", "", s.desc + (!got && s.sofar ? ` (${s.sofar()})` : ""))); ul.append(li); });
-      const lab = el("label", "pass"), tick = el("input"); tick.type = "checkbox"; tick.checked = cardPass();
-      tick.addEventListener("change", () => { ls.set("ek_bluelight", tick.checked); if (!tick.checked) twNext = twNext.filter(x => x !== "card"); if (tick.checked) toast("Thank you for what you do. Your Blue Lantern Card is ready."); shownFocus = "pass"; redraw(); });
-      lab.append(tick, el("span", "", "Or: I work or volunteer in health, care, teaching, the emergency services or the armed forces. We take your word for it, and it's only kept on this device."));
-      box.append(ul, lab); card.append(box);
+      box.append(ul); card.append(box);
     }
     card.append(el("h3", "", "Just for looks"), list("look"));
     const r = el("div", "row"), x = el("button", "primary", run ? "Back to the keep" : "Done"); x.addEventListener("click", closeModal); r.append(x); card.append(r);
@@ -260,7 +256,7 @@ function openTwists() {
   const redraw = () => {
     const card = $("modalCard"), y = card.scrollTop; card.textContent = ""; draw(card);
     const h = card.querySelector("h2"); h.id = "modalTitle"; card.scrollTop = y;
-    const f = asking ? card.querySelector(".ask .primary") : shownFocus === "pass" ? card.querySelector(".pass input") : card.querySelector(`[data-tw="${shownFocus}"]`);
+    const f = asking ? card.querySelector(".ask .primary") : card.querySelector(`[data-tw="${shownFocus}"]`);
     if (f) f.focus({ preventScroll: true });
   };
   openModal(draw, () => { if (run) { paused = wasPaused; renderPanel(); renderUpNext(); updateHud(); updatePalette(); } });

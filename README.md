@@ -83,6 +83,6 @@ Scores can't be fully verified because the game runs in the browser, but faking 
 - Optionally, Cloudflare Turnstile checks for a person, usually invisibly, before a run gets a ticket.
 - Players can't overwrite each other's entries. Names are filtered, and requests are rate limited.
 
-- Games with a cheat or challenge switched on (`game/twists.js`) never ask for a ticket or offer to post. Challenge badges show beside a player's scores from ordinary games.
+- Games with a cheat or challenge switched on (`game/twists.js`) never offer to post a score. Challenge badges show beside a player's scores from ordinary games.
 
 Details are in [`leaderboard/README.md`](leaderboard/README.md).
