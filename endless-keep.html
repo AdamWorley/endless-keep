@@ -280,6 +280,14 @@ ol.board .bd .more { font-size: .72rem; color: var(--fg-dim); }
 .chip { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; font-weight: 700; padding: 2px 10px 2px 4px; border-radius: 999px; background: var(--btn); color: var(--fg); box-shadow: var(--btn-raise); }
 .chip.wish { color: var(--gold-ink); background: var(--gold); }
 .chip.hex { color: #f3e9ff; background: #5b3f9e; }
+.twlist img { width: 44px; height: 44px; flex: none; }
+.twlist li { flex-wrap: wrap; } .twlist .mn { flex: 1 1 140px; } .twlist .how { display: block; font-weight: 700; margin-top: 2px; }
+.twlist li.locked img { filter: grayscale(1); opacity: .5; }
+.twlist .tog { min-width: 72px; min-height: 44px; font-weight: 800; } .twlist .tog[aria-pressed="true"] { box-shadow: var(--well-deboss), inset 0 0 0 2px var(--fg); background: var(--well); color: var(--fg); transform: translateY(2px); }
+.card:has(> .twlist) h3 { margin: 6px 0 0; } .card .twlist { margin: 0; }
+.twlist .ask { flex: 1 1 100%; } .twlist .ask p { margin: 0 0 8px; font-weight: 700; }
+.stamps { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 6px; } .stamps span { display: block; font-size: .88rem; color: var(--fg-dim); } .stamps .got b { color: var(--good); }
+.pass { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; padding: 6px 0; font-size: .92rem; cursor: pointer; } .pass input { width: 22px; height: 22px; margin: 0; }
 .maplist .skull { margin-left: 6px; font-size: 1.25em; line-height: 1; color: var(--bad, #b3261e); }
 .chip.boss { color: var(--bad); box-shadow: var(--btn-raise), inset 0 0 0 1.5px var(--bad-line); }
 .chip.fly { box-shadow: var(--btn-raise), inset 0 0 0 1.5px var(--wing); }
@@ -535,6 +543,8 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
             <button id="btnNew" class="primary">New game</button>
           </div>
           <button id="btnMaps" class="mapbtn">Map: Meadow road · change</button>
+          <button id="btnTwists" class="mapbtn">Cheats and challenges: all off</button>
+          <p class="fine" id="twistNote" hidden></p>
           <div class="row trio">
             <button id="btnHeirlooms">Heirlooms</button>
             <button id="btnTransfer">Export / import</button>
@@ -593,6 +603,7 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
       <section class="panel" id="upPanel">
         <div class="panelhead"><h3 id="upTitle">Up next</h3><button id="btnBeasts" title="Every monster you've met">Bestiary</button></div>
         <div class="upnext" id="upNext"></div>
+        <button id="btnTwistsRun">Cheats and challenges</button>
         <h4>Later</h4>
         <div class="upnext later" id="upLater"></div>
         <p class="keys keyhelp">Keys: Space starts a level, P pauses, F toggles fullscreen. On the map, the arrow keys move a cursor and Enter taps.</p>
@@ -616,7 +627,7 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
 "use strict";
 // GAME_VERSION changes with any update. RULES_VERSION goes up ONLY when a balance change makes the game easier or
 // harder: each rules version gets its own leaderboard, so scores from different rules are never mixed.
-const GAME_VERSION = "1.5.0", RULES_VERSION = 5;   // v2: special dragon names give bonuses; v3: dragon names must be unique, slower heirlooms, rebalanced towers, tougher monsters after level 50; v4: seasons change the rules, Lanterns, trolls a little easier; v5: Longbows and the Dragon Ballista, castle mages, Lauren
+const GAME_VERSION = "1.6.0", RULES_VERSION = 5;   // v2: special dragon names give bonuses; v3: dragon names must be unique, slower heirlooms, rebalanced towers, tougher monsters after level 50; v4: seasons change the rules, Lanterns, trolls a little easier; v5: Longbows and the Dragon Ballista, castle mages, Lauren
 const W = 960, H = 560;
 const $ = id => document.getElementById(id);
 const cv = $("board"), ctx = cv.getContext("2d", { alpha: false });  // opaque: the browser needn't blend the board with the page behind it
@@ -940,13 +951,15 @@ const perk = id => (id && S && ((S.perks && S.perks[id]) || 0) + wishN(id)) || 0
 const BEAST_KEYS = ["goblin", "wolf", "orc", "bat", "wolfrider", "knight", "troll", "wyvern", "orcrider", "slime", "trollking", "bigdragon", "wyrm", "jasmine", "slimecube"];
 const beastRecord = (src, max) => { const o = {}; if (src && typeof src === "object") for (const k of BEAST_KEYS) { const n = Math.floor(+src[k] || 0); if (n > 0) o[k] = Math.min(max, n); } return o; };
 // (this runs before BOSSES is defined, when the saved meta is first read, so it checks names against BEAST_KEYS)
+// what unlocks some cheats and challenges (game/twists.js): hearts mended, one-off deeds, and what we've already told you about
+const normDeeds = d => { d = d && typeof d === "object" ? d : {}; return { mended: Math.max(0, Math.min(1e6, Math.floor(+d.mended || 0))), swift: d.swift ? 1 : 0, constable: d.constable ? 1 : 0, told: Array.isArray(d.told) ? [...new Set(d.told.filter(k => typeof k === "string" && k.length < 20))].slice(0, 60) : [] }; };
 function normMeta(m) {
   m = m && typeof m === "object" ? m : {};
   const perks = {}, src = m.perks && typeof m.perks === "object" ? m.perks : {};
   for (const id in PERKS) { const n = Math.floor(+src[id] || 0); if (n > 0) perks[id] = Math.min(PERKS[id].max, n); }
   const offer = Array.isArray(m.offer) && m.offer.length && m.offer.every(id => PERKS[id]) ? m.offer.slice(0, 3) : null;
   return { v: 1, perks, picks: Math.max(0, Math.min(50, Math.floor(+m.picks || 0))), luck: Math.max(0, Math.floor(+m.luck || 0)),
-           runs: Math.max(0, Math.floor(+m.runs || 0)), offer, back: Array.isArray(m.back) ? [...new Set(m.back.filter(k => typeof k === "string" && BEAST_KEYS.includes(k)))] : [], names: Array.isArray(m.names) ? [...new Set(m.names.filter(n => typeof n === "string" && SECRET_DRAGONS[n]))] : [], dynasty: Math.max(0, Math.min(99, Math.floor(+m.dynasty || 0))), seen: beastRecord(m.seen, 1), slain: beastRecord(m.slain, 1e9), savedAt: +m.savedAt || 0 };
+           deeds: normDeeds(m.deeds), runs: Math.max(0, Math.floor(+m.runs || 0)), offer, back: Array.isArray(m.back) ? [...new Set(m.back.filter(k => typeof k === "string" && BEAST_KEYS.includes(k)))] : [], names: Array.isArray(m.names) ? [...new Set(m.names.filter(n => typeof n === "string" && SECRET_DRAGONS[n]))] : [], dynasty: Math.max(0, Math.min(99, Math.floor(+m.dynasty || 0))), seen: beastRecord(m.seen, 1), slain: beastRecord(m.slain, 1e9), savedAt: +m.savedAt || 0 };
 }
 let meta = normMeta(ls.get("ek_meta"));
 const heirloomCount = () => Object.values(meta.perks).reduce((a, b) => a + b, 0);
@@ -1000,11 +1013,11 @@ function newRun() {
   fish = null; fishL = 0; goo = []; pendingPost = null;   // an unposted level only waits until the next game
   S = { rv: RULES_VERSION, level: 1, gold: 180, hp: 30, maxHp: 30, walls: 0, treasury: 0, scav: 0, dragon: false, fort: { archers: 0, mages: 0, moat: 0, masons: 0, nets: 0 },
         towers: [], trees: freshTrees(), enemies: [], shots: [], fx: [], texts: [],
-        phase: "build", queue: [], spawnT: 0, nextT: 6, income: 0, shake: 0, waveHp: 20, newBadges: [],
+        phase: "build", queue: [], spawnT: 0, nextT: 6, tw: [], trial: [], off: false, cheated: false, glass: 0, card: 0, booms: [], income: 0, shake: 0, waveHp: 20, newBadges: [],
         stats: { kills: 0, gold: 0, bosses: 0, chopped: 0, built: 0, slowed: 0, grown: 0, events: 0 } };
 }
 function makeSave() {
-  return { v: 1, level: S.level, gold: Math.floor(S.gold), hp: S.hp, maxHp: S.maxHp, walls: S.walls, treasury: S.treasury, scav: S.scav || 0, fort: S.fort,
+  return { v: 1, tw: S.tw, trial: S.trial, off: S.off, cheated: S.cheated, glass: S.glass, card: S.card, level: S.level, gold: Math.floor(S.gold), hp: S.hp, maxHp: S.maxHp, walls: S.walls, treasury: S.treasury, scav: S.scav || 0, fort: S.fort,
            dragon: S.dragon, cleared: [...TREES, ...forestTrees()].filter(t => !S.trees.some(x => x.id === t.id && !x.fall)).map(t => t.id), towers: S.towers.map(t => [t.type, t.lvl, t.spent, Math.round(t.x), Math.round(t.y), Math.round(t.dmg || 0), t.kills || 0, t.slowed || 0, t.name || ""]), planted: S.trees.filter(t => t.planted != null && !t.fall).map(t => [t.x, t.y, t.planted, t.tone, Math.max(0, t.max - t.hp), t.boost || 0]), stats: S.stats, rv: S.rv, perks: S.perks, dyn: S.dyn || 0, windUsed: !!S.windUsed, wish: S.wish || null, hex: S.hex || null, plan: S.plan, planL: S.planL, grid: CELL, map: S.map || null, mid: S.mid || null, ev: S.ev || null, lbt: S.lbt || null, name: playerName, savedAt: Date.now() };
 }
 // a new run on map m: a built-in map is remembered by its id (S.mid, none for the meadow), your own by its road (S.map)
@@ -1041,6 +1054,7 @@ function restore(sv) {
   S.stats = { ...S.stats, ...(sv.stats || {}) };
   S.rv = Number.isInteger(sv.rv) && sv.rv >= 1 && sv.rv <= 999 ? sv.rv : RULES_VERSION;  // a game keeps the rules it started under
   S.perks = normMeta({ perks: sv.perks }).perks; S.dyn = Math.max(0, Math.min(99, Math.floor(+sv.dyn || 0))); S.windUsed = !!sv.windUsed;
+  restoreTwists(sv);
   if (sv.hex && HEXES[sv.hex.id]) S.hex = { id: sv.hex.id, until: int(sv.hex.until, 0, 1e6, 0) };
   if (sv.wish && WISHES[sv.wish.id]) S.wish = { id: sv.wish.id, n: int(sv.wish.n, 1, 9, WISHES[sv.wish.id]), until: int(sv.wish.until, 0, 1e6, 0),
     also: (Array.isArray(sv.wish.also) ? sv.wish.also : []).filter(w => Array.isArray(w) && WISHES[w[0]]).slice(0, 2).map(([k, n]) => [k, int(n, 1, 9, WISHES[k])]) };
@@ -1084,7 +1098,7 @@ function noise(dur, vol = .05, freq = 600) {
 }
 function sfx(name) {
   if (!sound || !AC) return;
-  const now = performance.now(), gap = { shoot: 70, magic: 90, boom: 90, coin: 60, hit: 50 }[name] || 0;
+  const now = performance.now(), gap = { shoot: 70, magic: 90, boom: 90, coin: 60, hit: 50, party: 220 }[name] || 0;
   if (gap && now - (lastS[name] || 0) < gap) return; lastS[name] = now;
   switch (name) {
     case "shoot": tone(900 + Math.random() * 120, .05, "triangle", .018); break;
@@ -1098,6 +1112,7 @@ function sfx(name) {
     case "chop":  noise(.07, .07, 1800); tone(240, .06, "square", .02, 180); break;
     case "timber": noise(.6, .05, 300); tone(180, .5, "triangle", .03, 90); break;
     case "build": tone(330, .07, "square", .025); tone(495, .1, "square", .025, 0, .07); break;
+    case "party": tone(784, .07, "square", .015); tone(988, .07, "square", .015, 0, .07); tone(1319, .16, "square", .015, 0, .14); break;
     case "up":    tone(523, .08, "triangle", .04); tone(659, .08, "triangle", .04, 0, .08); tone(784, .14, "triangle", .04, 0, .16); break;
     case "wave":  tone(392, .22, "triangle", .05); tone(523, .4, "triangle", .05, 0, .2); break;
     case "glint": tone(1568, .12, "sine", .03); tone(2093, .16, "sine", .025, 0, .07); tone(2637, .3, "sine", .02, 0, .14); break;
@@ -1540,7 +1555,7 @@ function growWild(t, L) {
 const cutterFee = () => Math.max(.1, .5 - .08 * perk("lumber"));
 const cutterPay = t => Math.round(woodValue(t) * (1 - cutterFee()));
 // chopping a tree yourself sells the firewood for gold; big oaks give more, and it scales with the level like monster bounties
-const woodValue = t => Math.round((t.wood || (t.max > 4 ? 8 : 5)) * goldScale(S.level) * (1 + .2 * perk("lumber")) * (sRule("wood") || 1));
+const woodValue = t => Math.round((t.wood || (t.max > 4 ? 8 : 5)) * goldScale(S.level) * (1 + .2 * perk("lumber")) * (sRule("wood") || 1) * fortune());
 // saplings the player plants: an investment that grows each level cleared, but takes up tower space meanwhile
 const GROWTH = [
   { name: "Sapling",    at: 0,  s: .45, max: 0, wood: 0 },
@@ -1548,7 +1563,7 @@ const GROWTH = [
   { name: "Old oak",    at: 8,  s: 1.2, max: 6, wood: 8 },
   { name: "Mighty oak", at: 15, s: 1.4, max: 8, wood: 13 },
 ];
-const plantCost = () => Math.round(4 * goldScale(S.level));
+const plantCost = () => Math.round(4 * goldScale(S.level) * deal("tree"));
 const treeAge = t => S.level - t.planted + perk("thumb") + (t.boost || 0);   // t.boost: extra levels of growth from springs
 const treeStage = t => { const age = treeAge(t); let i = 0; while (i < GROWTH.length - 1 && age >= GROWTH[i + 1].at) i++; return i; };
 function growTree(t) {
@@ -1829,8 +1844,8 @@ function spawn(item) {
   let d;
   if (item.k === "boss") { const b = bossFor(item.bl || S.level); d = { ...b, boss: true }; d.k = b.key; }
   else { d = { ...foeDef(item.k), k: item.k }; }
-  if (!S.vsGuest && !meta.seen[d.k]) { meta.seen[d.k] = 1; beastDirty = true; }
-  if (!S.vsGuest && d.back && !meta.back.includes(d.k)) { meta.back.push(d.k); beastDirty = true; }   // the bestiary keeps a returning boss secret until you've met it
+  if (!S.vsGuest && !S.cheated && !meta.seen[d.k]) { meta.seen[d.k] = 1; beastDirty = true; }
+  if (!S.vsGuest && !S.cheated && d.back && !meta.back.includes(d.k)) { meta.back.push(d.k); beastDirty = true; }   // the bestiary keeps a returning boss secret until you've met it
   const L = S.level;
   let path = ROADS[(S.spawnN = (S.spawnN || 0) + 1) % ROADS.length];   // monsters on foot take turns between the paths
   const g = item.gate;   // two players: a Dark Gate beside the road, where monsters on foot join the road and fliers take off
@@ -1853,6 +1868,7 @@ function makeFoe(d, path, L) {
   if (evOn("swift")) e.spd *= 1.2;
   if (hexOn("hurry")) e.spd *= 1.15;
   if (evOn("ironclad")) e.armor = Math.min(.75, e.armor + .25);
+  twistFoe(e);
   [e.x, e.y] = posAt(path, 0);
   return e;
 }
@@ -1865,7 +1881,7 @@ function youngSlime(e, g) {
 // so the shot that burst the parent doesn't also hit its children
 function burst(e) {
   const { k } = e.split, d = { ...foeDef(k), k }, n = Array.isArray(e.split.n) ? e.split.n[0] + Math.floor(Math.random() * (e.split.n[1] - e.split.n[0] + 1)) : e.split.n;
-  if (!S.vsGuest && !meta.seen[k]) { meta.seen[k] = 1; beastDirty = true; }
+  if (!S.vsGuest && !S.cheated && !meta.seen[k]) { meta.seen[k] = 1; beastDirty = true; }
   for (let i = 0; i < n; i++) {
     const c = makeFoe(d, e.path, S.level);
     if (e.grow != null) { c.grow = e.grow; c.hp = c.max = c.max * slimeHp(e.grow); }
@@ -1902,12 +1918,13 @@ function hurt(e, amt, magic, src, armorMul = 1) {
 function earn(g) { S.gold += g; S.stats.gold += g; }
 function kill(e, src) {
   e.dead = true;
-  const g = Math.max(1, Math.round(e.gold * goldScale(S.level) * (1 + .04 * perk("bounty") + .1 * perk("chest") + HOUSE.gold / 100 * dyn() + SCAV.pct * (S.scav || 0)) * (evOn("goldrush") ? 2 : 1) * (hexOn("pinch") ? .7 : 1) * ((dragonSecret(src) || {}).gold || 1) * (S.vs && S.vs.live ? VS_TUNE.killPay : 1)));
+  const g = e.risen ? 0 : Math.max(1, Math.round(e.gold * goldScale(S.level) * (1 + .04 * perk("bounty") + .1 * perk("chest") + HOUSE.gold / 100 * dyn() + SCAV.pct * (S.scav || 0)) * (evOn("goldrush") ? 2 : 1) * (hexOn("pinch") ? .7 : 1) * (twOn("lean") ? .75 : 1) * fortune() * ((dragonSecret(src) || {}).gold || 1) * (S.vs && S.vs.live ? VS_TUNE.killPay : 1)));
   earn(g); S.stats.kills++;
   if (e.split) burst(e);
+  if (S.tw && S.tw.length) twistKill(e);
   const bk = e.k === "slimelet" ? "slime" : e.k;
-  if (BEAST_KEYS.includes(bk)) { meta.slain[bk] = (meta.slain[bk] || 0) + 1; beastDirty = true; if (BEAST_KEYS.reduce((a, k) => a + (meta.slain[k] || 0), 0) >= 10000) unlock("slayer"); }
-  S.texts.push({ x: e.x, y: e.y - (e.fly ? 30 : 12), txt: "+" + g, life: 1, col: "#ffe08a" });
+  if (BEAST_KEYS.includes(bk) && !S.cheated) { meta.slain[bk] = (meta.slain[bk] || 0) + 1; beastDirty = true; if (BEAST_KEYS.reduce((a, k) => a + (meta.slain[k] || 0), 0) >= 10000) unlock("slayer"); }
+  if (g) S.texts.push({ x: e.x, y: e.y - (e.fly ? 30 : 12), txt: "+" + g, life: 1, col: "#ffe08a" });
   for (let i = 0; i < (e.boss ? 30 : 8); i++) { const a = Math.random() * 6.28, sp = 30 + Math.random() * (e.boss ? 120 : 60); S.fx.push({ x: e.x, y: e.y - (e.fly ? 22 : 0), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, life: .6, max: .6, col: e.boss ? "#ffd25e" : "rgba(240,235,220,.9)", r: e.boss ? 3.5 : 2.5, g: 60 }); }
   sfx("coin");
   if (e.boss) {
@@ -1998,6 +2015,7 @@ function planFor() {
 }
 
 //#include game/events.js
+//#include game/twists.js
 function startWave() {
   if (!S || S.phase !== "build") return;
   if (RP) return;   // a replay plays itself
@@ -2006,7 +2024,7 @@ function startWave() {
   if (evPending() && typeof document !== "undefined" && $("modal").hidden) return askEvent(true);   // the visitor's still waiting for an answer
   audio();
   S.queue = planFor().map(q => ({ ...q }));
-  S.phase = "wave"; S.spawnT = .5; S.waveHp = S.hp; S.stormT = 2;
+  S.phase = "wave"; S.spawnT = .5; S.waveHp = S.hp; S.stormT = 2; twistsStart();
   const ev = curEv();
   if (ev && ev.id === "toll") {  // the goblins keep their word, one way or the other
     if (!ev.choice) ev.choice = "refuse";
@@ -2022,12 +2040,12 @@ function startWave() {
 // what holding level L pays, and the message that says so: the level bonus, the treasury, the masons' mending, a
 // dragon egg hatching and saplings growing. Solo games pay it when a level is cleared, live two-player matches as the clock passes each level
 function levelRewards(L) {
-  const bonus = Math.round((15 + 4 * L) * (1 + .1 * perk("chest") + HOUSE.gold / 100 * dyn()));
+  const bonus = Math.round((15 + 4 * L) * (1 + .1 * perk("chest") + HOUSE.gold / 100 * dyn()) * fortune());
   earn(bonus);
   const tpay = S.treasury ? treasPay(S.treasury, L) : 0;
   if (tpay) earn(tpay);
-  const mend = Math.min(S.maxHp - S.hp, S.fort.masons * masonMend() + perk("crown") + S.towers.reduce((a, t) => a + ((dragonSecret(t) || {}).mend || 0), 0));
-  if (mend > 0) { S.hp += mend; S.texts.push({ x: CASTLE.x + 50, y: CASTLE.y + 30, txt: "+" + mend + " ♥", life: 1.4, col: "#9fe08a" }); }
+  const mend = twOn("glass") ? 0 : Math.min(S.maxHp - S.hp, S.fort.masons * masonMend() + perk("crown") + S.towers.reduce((a, t) => a + ((dragonSecret(t) || {}).mend || 0), 0));
+  if (mend > 0) { S.hp += mend; countMended(mend); S.texts.push({ x: CASTLE.x + 50, y: CASTLE.y + 30, txt: "+" + mend + " ♥", life: 1.4, col: "#9fe08a" }); }
   let msg = `Level ${L} ${S.vs ? "held" : "cleared"}! +${bonus + tpay} gold${tpay ? ` (${tpay} from the treasury)` : ""}`;
   if (L >= dragonAt() && !S.dragon) { S.dragon = true; msg = "A dragon egg has hatched! Dragon Roosts are now unlocked."; }
   if (rules5() && !S.vs && L + 1 === nightFrom()) msg = "Night is coming. Lanterns are now unlocked: towers in their light see through the dark.";
@@ -2048,6 +2066,7 @@ function clearWave() {
   const L = S.level;
   const unhurt = S.hp >= S.waveHp, thread = S.hp === 1;  // judged before the masons patch the walls up
   if (S.ev && S.ev.L === L) S.stats.events = (S.stats.events || 0) + 1;
+  twistsClear(L, unhurt);
   S.phase = "build"; S.level++; S.nextT = 5;
   sfx("clear");
   toast(levelRewards(L));
@@ -2059,6 +2078,8 @@ function clearWave() {
   if (BEAST_KEYS.every(beastMet)) unlock("scholar");
   if (S.stats.grown >= 10) unlock("greenthumb");
   if (S.stats.events >= 10) unlock("eventful");
+  if (twOn("card") && S.level > S.card) { payCard(); toast(`Your Blue Lantern Card has been renewed for ${CARD_FEE} gold.`); }
+  twistNews();
   persist();
   updateHud(); renderUpNext(); renderPanel();
 }
@@ -2070,7 +2091,7 @@ function gameOver() {
   sfx("over");
   $("overScore").textContent = held === 1 ? "You held the keep for 1 level." : `You held the keep for ${held} levels.`;
   const best = readMyBest();
-  $("overNote").textContent = held > 0
+  $("overNote").textContent = S.off ? `This was a ${S.cheated ? "cheat" : "challenge"} game, so it doesn't go on the Hall of Heroes or count as your best.` : held > 0
     ? (best > held ? `Your best is still level ${best}.` : `That's your best yet.`)
     : "Build a few towers beside the road before the first goblins arrive.";
   const st = S.stats, kv = $("overStats"); kv.textContent = "";
@@ -2086,10 +2107,10 @@ function gameOver() {
     ob.append(el("p", "", "New achievements this game:"));
     S.newBadges.forEach(id => { const a = ACH.find(x => x.id === id); if (!a) return; const d = el("div", "nb"), im = new Image(); im.src = badgeImg(id); im.alt = ""; d.append(im, document.createTextNode(a.name)); ob.append(d); });
   }
-  const earned = heirloomsFor(held), next = heirloomLevel(earned + 1);
+  const earned = S.cheated ? 0 : heirloomsFor(held), next = heirloomLevel(earned + 1);
   if (earned) { meta.picks += earned; meta.luck = Math.max(meta.luck, held); }   // your deepest game: a shorter one never lowers it
   meta.runs++; saveMeta();
-  $("overHeirlooms").textContent = (earned ? `You earned ${earned} heirloom${earned === 1 ? "" : "s"} to keep for future games. ` : "")
+  $("overHeirlooms").textContent = S.cheated ? "Games with a cheat on don't earn heirlooms or achievements." : (earned ? `You earned ${earned} heirloom${earned === 1 ? "" : "s"} to keep for future games. ` : "")
     + `Hold out to level ${next} in one game to earn ${earned ? "another" : "an heirloom"}.`;
   $("btnAgain").textContent = meta.picks ? `Choose your heirloom${meta.picks === 1 ? "" : "s"}` : "Play again";
   offerPost(held);
@@ -2125,6 +2146,7 @@ function update(dt) {
     e.d += e.spd * walkMul(e) * (1 - e.slowA) * moat * nets * (vsOn("swift") ? 1.2 : 1) * dt;
     [e.x, e.y] = posAt(e.path, e.d);
     if (Math.abs(e.x - px) > .01) e.face = e.x >= px ? 1 : -1;
+    if (e.d >= e.path.len && twOn("solid")) { e.dead = true; S.texts.push({ x: CASTLE.x + 40, y: CASTLE.y + 40, txt: "Clang!", life: 1, col: "#e6edf2" }); sfx("chop"); continue; }
     if (e.d >= e.path.len) {
       const hpWas = S.hp, tier = hitTier(e.dmg, hpWas, hpWas - e.dmg, S.maxHp);
       e.dead = true; S.hp -= e.dmg; S.hitTotal = (S.hitTotal || 0) + e.dmg;
@@ -2132,7 +2154,7 @@ function update(dt) {
       if (S.vs) { const g = Math.round(e.gold * VS_TUNE.hitPay); S.vs.dread += g; S.hitDread = (S.hitDread || 0) + g; }  // the Dark Lord feeds on every blow to the castle
       S.texts.push({ x: CASTLE.x + 40, y: CASTLE.y + 40, txt: "-" + e.dmg, life: 1.2, col: "#ff9a86" });
       if (S.hp <= 0) {
-        if (perk("wind") && !S.windUsed) { S.windUsed = true; S.hp = Math.ceil(S.maxHp / 2); toast("Second wind! The castle springs back to half its hearts."); sfx("clear"); hitFx.saved = 1.4; hitFx.gate = hitFx.edge = 0; }
+        if (perk("wind") && !S.windUsed && !twOn("glass")) { S.windUsed = true; S.hp = Math.ceil(S.maxHp / 2); toast("Second wind! The castle springs back to half its hearts."); sfx("clear"); hitFx.saved = 1.4; hitFx.gate = hitFx.edge = 0; }
         else { S.hp = 0; gameOver(); return; }
       }
     }
@@ -2160,6 +2182,7 @@ function update(dt) {
     else { s.vx = dx / dist; s.vy = dy / dist; s.x += s.vx * step; s.y += s.vy * step; s.trav += step; }
     if (s.kind === "fire" && Math.random() < .5) S.fx.push({ x: s.x, y: s.y, vx: (Math.random() - .5) * 20, vy: -10, life: .3, max: .3, col: "#ffb347", r: 3 });
   }
+  if (S.tw && S.tw.length) twistTick(dt);
   S.shots = S.shots.filter(s => !s.done);
   S.enemies = S.enemies.filter(e => !e.dead);
   if (S.born && S.born.length) { S.enemies.push(...S.born); S.born = []; }
@@ -2281,6 +2304,7 @@ function render() {
   }
   items.sort((a, b) => a.y - b.y).forEach(it => it.f());
   if (S) S.enemies.forEach(e => e.fly && drawEnemy(e));
+  if (S && S.sweep) drawSweep();
   if (MAP.mist) drawMist();
   if (lit) {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2449,6 +2473,7 @@ function tapBoard(x, y, byPointer, pad = 0) {
   audio();
   if (!S || S.phase === "over" || watchOnly()) return;
   if (fishHit(x, y, pad)) { catchFish(); return; }
+  if (strike(x, y, pad)) return;
   const t = towerAt(x, y);
   // once a tree is picked, taps anywhere close to it keep chopping it, so you needn't hit it exactly each time
   const cur = sel && sel.kind === "tree" && !sel.t.fall && S.trees.includes(sel.t) && Math.hypot(sel.t.x - x, sel.t.y - 12 * sel.t.s - y) < 30 * sel.t.s + pad ? sel.t : null;
@@ -2518,13 +2543,14 @@ function renderPanel() {
     };
     const walls = el("div", "opts"), econ = el("div", "opts");
     const full = S.hp >= S.maxHp, rc = repairCost();
-    const rep = row("Repair 5 hearts", rc, full ? "The walls are at full strength." : `Back up to ${Math.min(S.maxHp, S.hp + 5)} of ${S.maxHp}.`, false, () => { S.hp = Math.min(S.maxHp, S.hp + 5); });
+    const rep = row("Repair 5 hearts", rc, full ? "The walls are at full strength." : `Back up to ${Math.min(S.maxHp, S.hp + 5)} of ${S.maxHp}.`, false, () => { countMended(Math.min(5, S.maxHp - S.hp)); S.hp = Math.min(S.maxHp, S.hp + 5); });
     if (full) { rep.disabled = true; rep.dataset.full = "1"; }
-    walls.append(rep,
+    if (twOn("glass")) walls.append(el("p", "hint", "Glass castle is on: the walls can't be repaired or raised."));
+    else walls.append(rep,
       row("Raise the walls", wallCost(), `+5 max hearts (to ${S.maxHp + 5}), and fills those 5 now.`, false, () => { S.walls++; S.maxHp += 5; S.hp += 5; }));
     for (const k of FORT_KEYS()) {
       const f = FORT[k], n = S.fort[k] || 0, maxed = n >= f.max;
-      walls.append(row(n ? `${f.name} · level ${n}` : f.name, f.cost(n), f.desc(maxed ? n : n || 0), maxed, () => { S.fort[k]++; if (S.fort.moat >= FORT.moat.max && S.fort.masons >= FORT.masons.max) unlock("fortress"); }));
+      walls.append(row(n ? `${f.name} · level ${n}` : f.name, Math.round(f.cost(n) * deal("fort")), f.desc(maxed ? n : n || 0), maxed, () => { S.fort[k]++; if (S.fort.moat >= FORT.moat.max && S.fort.masons >= FORT.masons.max) unlock("fortress"); }));
     }
     const tMax = S.treasury >= treasMax();
     econ.append(row(S.treasury ? `Treasury · level ${S.treasury}` : "Open a treasury", treasCost(),
@@ -2532,7 +2558,7 @@ function renderPanel() {
       `Pays ${S.treasury ? `${treasPay()} → ${treasPay(S.treasury + 1)}` : treasPay(1)} gold every time you clear a level.`, tMax, () => { S.treasury++; }));
     if (rules5()) {
       const n = S.scav || 0, pc = k => Math.round(k * SCAV.pct * 100);
-      econ.append(row(n ? `Scavengers · level ${n}` : "Hire scavengers", SCAV.cost(n),
+      econ.append(row(n ? `Scavengers · level ${n}` : "Hire scavengers", Math.round(SCAV.cost(n) * deal("econ")),
         n >= SCAV.max ? `+${pc(n)}% gold from every monster defeated. As many as you can use.` :
         `They comb the road after each fight: +${pc(n)}% → +${pc(n + 1)}% gold from every monster defeated.`, n >= SCAV.max, () => { S.scav = n + 1; }));
     }
@@ -2794,6 +2820,7 @@ function renderUpNext() {
   $("upTitle").textContent = S.phase === "wave" ? `Level ${L} (under way)` : `Coming in level ${L}`;
   { const n = wishLeft(); if (n) box.append(chip("wish", null, `Wish${S.wish.also && S.wish.also.length ? "es" : ""}: ${wishList().map(([k, x]) => `${PERKS[k].name} ×${x}`).join(", ")}, ${n} more level${n === 1 ? "" : "s"}`)); }
   { const n = hexLeft(); if (n) box.append(chip("hex", null, `Curse: ${HEXES[S.hex.id].name} (${HEXES[S.hex.id].desc.toLowerCase().replace(/\.$/, "")}), ${n} more level${n === 1 ? "" : "s"}`)); }
+  { const tb = twistBox(); if (tb) box.append(tb); }
   const ev = curEv();
   if (ev && EVENTS[ev.id].kind !== "choice") {   // a toll or a wizard asks in a popup instead
     const E = EVENTS[ev.id], bx = el("div", "event " + E.kind);
@@ -3016,7 +3043,7 @@ function showStart() {
   bb.classList.toggle("glow", !!meta.picks);
   const hn = $("houseNote"), r = meta.dynasty; hn.hidden = !r;
   hn.textContent = r ? `House rank ${ROMAN(r)}: every new game starts with +${HOUSE.dmg * r}% tower damage and +${HOUSE.gold * r}% gold, rarer heirlooms and more random events.` : "";
-  renderHl(); renderPanel();
+  renderTwistBtn(); renderHl(); renderPanel();
 }
 let modalDone = null, modalFrom = null;
 function openModal(build, onClose) {
@@ -3340,6 +3367,8 @@ function begin(sv) {
     startOn(chosenMap()); S.perks = { ...meta.perks }; S.dyn = meta.dynasty;
     S.gold += 25 * perk("purse"); S.maxHp += 2 * perk("stones"); S.hp = S.maxHp;
     S.treasury = perk("mint"); S.fort.archers = perk("sentries"); S.fort.moat = perk("moat");
+    for (const id of twNext) if (twOpen(id)) setTwist(id, true);
+    twNext = [];
   }
   if (sv && sv.name && !playerName) { playerName = sv.name; }
   lbStartRun();
@@ -3351,6 +3380,7 @@ function begin(sv) {
 }
 $("btnNew").addEventListener("click", () => begin(null));
 $("btnMaps").addEventListener("click", () => openMaps());
+$("btnTwists").addEventListener("click", openTwists); $("btnTwistsRun").addEventListener("click", openTwists);
 
 /* ---------- your maps ---------- */
 // kept on this device: [{ id, name, road: [[column, row], ...] }]
@@ -3522,7 +3552,7 @@ function boardFollow(id) { if (viewMap === id) return; viewMap = id; if (boardMo
 function savePlayer(level, badge) {
   const name = playerName || "Player", { k, src, cur } = myEntry(), rv = (S && S.rv) || RULES_VERSION, bk = runBoard();
   const sc = cur && cur.scores && typeof cur.scores === "object" ? cur.scores : {};
-  const oldBest = (sc[bk] && sc[bk].best) || 0, best = Math.max(oldBest, S && S.map ? 0 : level || 0);   // a game on your own map isn't a personal best
+  const oldBest = (sc[bk] && sc[bk].best) || 0, best = Math.max(oldBest, S && (S.map || S.off) ? 0 : level || 0);   // a game on your own map, or with a cheat or challenge on, isn't a personal best
   const had = (cur && Array.isArray(cur.badges)) ? cur.badges : [];
   const badges = badge && !had.includes(badge) ? [...had, badge] : had;
   if (cur && best === oldBest && badges.length === had.length) return;
@@ -3534,7 +3564,7 @@ function savePlayer(level, badge) {
 }
 // the shared board only gets a score you choose to post: when the keep falls, this run's level waits in the Hall of
 // Heroes at the rank it would take, with a Post button, until you post it or start another game
-const canPost = () => !!LB_URL && !!S && !S.vs && !S.vsGuest && !S.map && S.level > 1;
+const canPost = () => !!LB_URL && !!S && !S.vs && !S.vsGuest && !S.map && !S.off && S.level > 1;
 let pendingPost = null;   // { held, v, map, state: "" | "busy" | "retry" | "no" }
 function offerPost(held) {
   pendingPost = canPost() ? { held, v: S.rv || RULES_VERSION, map: S.mid || "meadow", state: "" } : null;
@@ -3582,6 +3612,9 @@ const ACH = [
   { id: "scholar",    name: "Monster Scholar",     desc: "Meet every monster in the Bestiary" },
   { id: "slayer",     name: "Ten Thousand Fallen", desc: "Defeat 10,000 monsters across all your games" },
   { id: "wish",       name: "Wishful Thinking",    desc: "Catch the golden fish" },
+  ...[["lean", "Penny Pincher"], ["thick", "Harder Heads"], ["quick", "Fleet of Foot"], ["rise", "Stay Down"], ["glass", "Handle with Care"]]
+    .map(([id, name]) => ({ id: TWISTS[id].badge, name, desc: `Reach level ${TWISTS[id].goal} with ${TWISTS[id].name} on from level 1` })),
+  { id: ALL_FIVE.badge, name: "The Full Gauntlet", desc: `Reach level ${ALL_FIVE.goal} with all five challenges on from level 1` },
 ];
 const badgeCache = {};
 function medal(g, text, col = "#2a1d05") {
@@ -3593,6 +3626,7 @@ function badgeImg(id) {
   if (badgeCache[id]) return badgeCache[id];
   const c = document.createElement("canvas"); c.width = 52; c.height = 52; const g = c.getContext("2d");
   const boss = BOSSES.find(b => b.key === id);
+  if (id.startsWith("ch-")) return (badgeCache[id] = twistIcon(id.slice(3)));
   if (id.startsWith("lv")) medal(g, id.slice(2).split("@")[0]);
   else if (boss) { g.fillStyle = "#3a2a3a"; ell(g, 26, 26, 25, 25); g.drawImage(enemyIcon(boss.key, boss), 0, 0); }
   else if (id === "untouched") medal(g, "\u2665", "#b8322a");
@@ -3636,7 +3670,7 @@ function badgeImg(id) {
 }
 function myBadges() { const { cur } = myEntry(); const s2 = new Set((cur && cur.badges) || []); if (S) S.newBadges.forEach(b => s2.add(b)); return s2; }
 function unlock(id) {
-  if (!S || S.vs || S.newBadges.includes(id)) return;
+  if (!S || S.vs || S.cheated || S.newBadges.includes(id)) return;
   const { cur } = myEntry(); if (cur && (cur.badges || []).includes(id)) return;
   S.newBadges.push(id);
   const a = ACH.find(x => x.id === id); if (!a) return;
@@ -3823,7 +3857,7 @@ function humanCheck() {
 // reached faster than the game allows. A run without one (offline at the start, or an old save) asks when it next can.
 let lbRunAsk = null;
 function lbStartRun() {
-  if (!LB_URL || !S || S.vs || S.vsGuest || S.map || S.lbt) return Promise.resolve();
+  if (!LB_URL || !S || S.vs || S.vsGuest || S.map || S.off || S.lbt) return Promise.resolve();
   if (lbRunAsk && lbRunAsk.run === S) return lbRunAsk.p;
   const run = S, p = (async () => {
     try {

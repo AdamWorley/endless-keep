@@ -1,10 +1,10 @@
 // Part of the game script in endless-keep.html. The build puts it back at its //#include line, inside the game's closure.
-const repairCost = () => 20 + 4 * S.level;
-const wallCost = () => Math.round(80 * Math.pow(1.6, S.walls));
+const repairCost = () => twOn("glass") ? Infinity : Math.round((20 + 4 * S.level) * deal("fort"));   // (nothing mends a Glass castle)
+const wallCost = () => twOn("glass") ? Infinity : Math.round(80 * Math.pow(1.6, S.walls) * deal("fort"));
 // the treasury pays a lump sum each time you clear a level (it used to trickle gold per second during a level,
 // which paid less as waves got shorter and more when frost dragged them out)
-const treasCost = () => Math.round(100 * Math.pow(1.6, S.treasury));
-const treasPay = (n = S.treasury, L = S.level) => Math.round(n * 18 * goldScale(L));
+const treasCost = () => Math.round(100 * Math.pow(1.6, S.treasury) * deal("econ"));
+const treasPay = (n = S.treasury, L = S.level) => Math.round(n * 18 * goldScale(L) * fortune());
 // rules v5: the treasury stops at level 8. Beyond that a level cost more than it could ever pay back
 // (level 9 is ~6900 gold for under 100 more a level), so it was only a trap
 const TREAS_MAX = 8, treasMax = () => rules5() ? TREAS_MAX : Infinity;

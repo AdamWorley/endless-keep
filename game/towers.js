@@ -134,7 +134,7 @@ function tStats(t) {
     dmg: d.dmg * lvlDmg(n) * mul * spDmg * (tier.dmg || 1),
     burn: frostBurns(t) ? FROST_BURN.dps * lvlDmg(n) * mul : 0,   // frost burn: damage a second, for FROST_BURN.len seconds
     range: d.range * Math.min(1.6, 1 + 0.04 * n) * (1 + TREE_BONUS * lookoutTrees(t).length + .04 * perk("eagle")) * (lit ? 1 : dim) * (sRule("sight") || 1) * (hexOn("murk") ? .85 : 1) * (sp.range || 1) * (tier.range || 1),
-    rate: d.rate * Math.min(1.5, 1 + 0.03 * n) * (1 + .08 * perk("volley")) * (sp.rate || 1) * (tier.rate || 1) * (t.x != null && beaconAt(t.x, t.y) ? BEACON.rate : 1),
+    rate: d.rate * Math.min(1.5, 1 + 0.03 * n) * (1 + .08 * perk("volley")) * (sp.rate || 1) * (tier.rate || 1) * (twOn("frenzy") ? 3 : 1) * (t.x != null && beaconAt(t.x, t.y) ? BEACON.rate : 1),
     slow: d.slow ? Math.min(0.8, d.slow + 0.02 * n + .03 * perk("chill")) * (MAP.heat || 1) : 0,   // heat (Ember Peak) melts the frost
     armorMul: tier.armorMul || d.armorMul || 1, airMul: tier.airMul || 1, shot: tier.shot, chain: mageChains(t),
   };
@@ -142,12 +142,12 @@ function tStats(t) {
 // damage a second against one monster, kept up: each hit times shots a second, plus the fire a dragon leaves burning
 // (it refreshes with every breath, so it runs the whole time) and a level 12+ Frost Spire's frost burn
 const dpsOf = (t, st) => st.dmg * st.rate + (TOWERS[t.type].burn ? st.dmg * .35 : 0) + (st.burn || 0);
-const upCost = t => Math.round(upBase(t.type) * 0.75 * Math.pow(1.55, t.lvl - 1) * (1 - .05 * perk("masonry")));
+const upCost = t => Math.round(upBase(t.type) * 0.75 * Math.pow(1.55, t.lvl - 1) * (1 - .05 * perk("masonry")) * deal(t.type));
 // rules v5: each tower of a kind already on the map makes the next one of that kind 6% dearer (the 11th archer
 // costs 64 instead of 40), so a carpet of one kind costs more than a mix, and upgrading becomes the cheaper way to grow.
 // Dragons go up 15% a roost: bots re-trained on these rules built 25-30 roosts and nothing else that fights
 const CROWD = .06, crowdOf = k => k === "dragon" ? .15 : CROWD;
-const tCost = k => Math.round(TOWERS[k].cost * (1 - .05 * perk("quarter")) * (rules5() && S ? 1 + crowdOf(k) * S.towers.filter(t => t.type === k).length : 1));
+const tCost = k => Math.round(TOWERS[k].cost * (1 - .05 * perk("quarter")) * (rules5() && S ? 1 + crowdOf(k) * S.towers.filter(t => t.type === k).length : 1) * deal(k));
 const dragonAt = () => perk("egg") ? 5 : 10;
 // why a defender can't be built yet: tag for the bar, words for the panel. Lanterns came with rules v4, so older saved games don't get them
 // rules v5: Lanterns unlock on the first night level (41), when you first need them
