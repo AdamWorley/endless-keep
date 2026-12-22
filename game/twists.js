@@ -26,7 +26,7 @@ const ALL_FIVE = { name: "The full gauntlet", goal: 10, badge: "ch-all", wins: "
 // each cheat won by a challenge says which one
 for (const id of CHALLENGES) { const c = TWISTS[id], w = TWISTS[c.wins]; w.how = `Reach level ${c.goal} with ${c.name} on from level 1.`; w.open = b => b.has(c.badge); }
 TWISTS.ally.how = `Reach level ${ALL_FIVE.goal} with all five challenges on from level 1.`; TWISTS.ally.open = b => b.has(ALL_FIVE.badge);
-// the Blue Lantern Card is for people who look after others: earn a stamp for each kind of service in
+// the Blue Lantern Card is for keepers who look after others: earn a stamp for each kind of service in
 // the game. It's about how you play, so it never asks what anyone does in real life
 const STAMPS = [
   { name: "Healer",      desc: "Mend 100 castle hearts across all your games.", got: () => (meta.deeds.mended || 0) >= 100, sofar: () => `${Math.min(100, meta.deeds.mended || 0)} of 100` },
@@ -246,7 +246,7 @@ function openTwists() {
       el("h3", "", "Cheats"), list("cheat"));
     // the card's stamps, until you have them all
     if (!twOpen("card", b)) {
-      const box = el("div", "event"), ul = el("ul", "stamps"); box.append(el("b", "", "Blue Lantern Card stamps"), el("span", "", "For people who look after others. Earn all four:"));
+      const box = el("div", "event"), ul = el("ul", "stamps"); box.append(el("b", "", "Blue Lantern Card stamps"), el("span", "", "For keepers who look after others. Earn all four:"));
       STAMPS.forEach(s => { const got = s.got(b), li = el("li", got ? "got" : ""); li.append(el("b", "", `${got ? "✓ " : ""}${s.name}`), el("span", "", s.desc + (!got && s.sofar ? ` (${s.sofar()})` : ""))); ul.append(li); });
       box.append(ul); card.append(box);
     }
