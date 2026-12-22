@@ -47,7 +47,7 @@ function replayStart(data) {
   if (!data || !Array.isArray(data.frames) || !data.frames.length || !data.meta) { toast("That isn't a replay file from npm run bot:replay."); return; }
   RP = { meta: data.meta, frames: data.frames, i: -1, t: 0, speed: 2, playing: true, tw: null, tr: null };
   setMap(data.meta.map ? { name: "Replay", road: data.meta.map } : DEFAULT_MAP);
-  modalDone = null; closeModal(); $("startCard").hidden = true; $("overCard").hidden = true; sel = null;
+  modalDone = null; closeModal(); setStart(false); $("overCard").hidden = true; sel = null;
   document.documentElement.classList.add("replay"); $("palette").textContent = ""; $("selPanel").textContent = "";
   replaySeek(0); seasonI = seasonIdx(S.level); season = SEASONS[seasonI]; buildBg(); amb = []; fadeT = 0;
   const M = data.meta, bar = $("replayBar"), levels = [...new Set(data.frames.map(q => q.L))];
@@ -95,5 +95,5 @@ function replayOpen() {
   q("[data-rp=prev]").addEventListener("click", () => hop(-1)); q("[data-rp=next]").addEventListener("click", () => hop(1));
   document.addEventListener("keydown", ev => { if (!RP || ev.target.closest("input, select")) return; if (ev.key === " ") { ev.preventDefault(); q("[data-rp=play]").click(); } else if (ev.key === "ArrowRight") hop(1); else if (ev.key === "ArrowLeft") hop(-1); });
   RP = { meta: null, frames: null, playing: false };   // watching, but nothing loaded yet
-  modalDone = null; closeModal(); $("startCard").hidden = true; paused = true;
+  modalDone = null; closeModal(); setStart(false); paused = true;
 }
