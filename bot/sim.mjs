@@ -14,6 +14,7 @@ export const GAME_FILE = process.env.EK_GAME || path.join(HERE, "..", "endless-k
 const HOOK = `
 globalThis.__EK = {
   get S() { return S; }, get meta() { return meta; }, set meta(v) { meta = v; }, get season() { return season; },
+  setTwist: typeof setTwist === "function" ? setTwist : null,
   begin, startWave, update, checkSeason, lightAt, makeSave, placeTower, canBuild, gridSnap, tStats, upCost, tCost, keepStats, lockOf, glowReach,
   chop, plantSapling, plantCost, treeStage, woodValue, GROWTH, repairCost, wallCost, treasCost, treasPay, FORT, curEv, chooseEvent, EVENTS,
   TOWERS, TORDER, ENEMIES, get ROAD() { return ROAD; }, posAt, distRoad, CELL, W, H, CASTLE, dragonAt, bossFor, planFor, goldScale,
