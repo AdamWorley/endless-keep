@@ -25,3 +25,17 @@ const save = g => { const s = JSON.parse(JSON.stringify(g.makeSave())); delete s
 const G2 = loadGame({ seed: 3 }); G2.begin(save(G));
 if (JSON.stringify(save(G2)) !== JSON.stringify(save(G))) throw new Error("a saved game doesn't load back the same: compare makeSave() and restore() in endless-keep.html");
 console.log(`OK: a game saved at level ${G.S.level} with ${G.S.towers.length} towers loads back the same`);
+
+// Nothing may pile up in a long run: with the twists that breed the most monsters and effects on, a castle that can't
+// fall holds deep levels. Every list must stay inside LIMITS, and be empty again once a level is over.
+const T = loadGame({ seed: 5 }); T.begin(null); for (const id of ["rise", "boom", "party"]) T.setTwist(id, true);
+const PT = decode(strat.genome, { ban: strat.ban || [] }), MT = newMemory(T, PT), peak = {};
+const watch = () => { for (const [k, max] of Object.entries(T.LIMITS)) { peak[k] = Math.max(peak[k] || 0, T.S[k].length); if (T.S[k].length > max) throw new Error(`${k} went over its limit of ${max} at level ${T.S.level}`); } };
+for (const level of [50, 100, 150, 300, 600]) {
+  T.S.level = level; T.S.hp = T.S.maxHp = 1e9; T.S.gold = 1e6; buildPhase(T, PT, MT); T.startWave(); watch();
+  for (let n = 0; T.S.phase === "wave" && n < 12000; n++) { T.update(1 / 30); watch(); }
+  if (T.S.phase !== "build") throw new Error(`level ${level} never finished`);
+  for (let n = 0; n < 90; n++) T.update(1 / 30);   // three seconds for shots to land and effects to fade
+  for (const k of Object.keys(T.LIMITS)) if (T.S[k].length) throw new Error(`${T.S[k].length} ${k} left behind after level ${level}`);
+}
+console.log(`OK: levels 50 to 600 stay inside the limits (peaks: ${Object.entries(peak).map(([k, n]) => `${k} ${n}/${T.LIMITS[k]}`).join(", ")})`);
