@@ -362,6 +362,8 @@ html.lock, html.lock body { overflow: hidden; overscroll-behavior: none; height:
 
 /* heirlooms and export/import dialogs sit above everything, so they work at phone sizes too */
 .modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(8, 12, 10, .72); padding: 16px; }
+dialog.modal { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; }
+dialog.modal:not([open]) { display: none; } dialog.modal::backdrop { background: none; }   /* the dialog fills the page and dims it itself */
 .modal .card { width: min(780px, 100%); max-height: calc(100dvh - 32px); }
 /* the start menu: a pop-up over the whole page, under any card opened from it. Messages come to the front while it's up */
 .startmodal { z-index: 50; overscroll-behavior: contain; } .startmodal[hidden] { display: none; }
@@ -623,7 +625,7 @@ canvas.mapedit:focus-visible { outline: 3px solid var(--gold); outline-offset: 2
     <p class="fine" id="verNote"></p>
   </div>
 </div>
-<div id="modal" class="modal" hidden><div class="card" id="modalCard" role="dialog" aria-modal="true"></div></div>
+<dialog id="modal" class="modal"><div class="card" id="modalCard"></div></dialog>
 
 <canvas id="dragFloat" class="dragfloat" width="112" height="112" hidden></canvas>
 
@@ -2035,7 +2037,7 @@ function startWave() {
   if (RP) return;   // a replay plays itself
   if (NET.role === "guest") return vsSend({ t: "ready" });
   if (S.vs) return;   // a live two-player match has no levels to start: it runs on the clock
-  if (evPending() && typeof document !== "undefined" && $("modal").hidden) return askEvent(true);   // the visitor's still waiting for an answer
+  if (evPending() && typeof document !== "undefined" && !modalUp) return askEvent(true);   // the visitor's still waiting for an answer
   audio();
   S.queue = planFor().map(q => ({ ...q }));
   S.phase = "wave"; S.spawnT = .5; S.waveHp = S.hp; S.stormT = 2; twistsStart();
@@ -2145,7 +2147,7 @@ function update(dt) {
   if (!S || S.phase === "over") return;
   for (const t of S.trees) { if (t.shake > 0) t.shake -= dt; if (t.fall) t.fall += dt * 1.6; }
   if (S.trees.some(t => t.fall > 1.5)) S.trees = S.trees.filter(t => !(t.fall > 1.5));
-  if (S.phase === "build" && !S.vs && evPending() && $("modal").hidden && $("startCard").hidden && !paused) askEvent();   // a visitor asks as soon as the level is cleared
+  if (S.phase === "build" && !S.vs && evPending() && !modalUp && $("startCard").hidden && !paused) askEvent();   // a visitor asks as soon as the level is cleared
   if (S.phase === "build" && auto && !S.vs) { S.nextT = Math.max(0, S.nextT - dt); if (S.nextT <= 0 && !evPending()) startWave(); }
   if (S.vs) { vsTick(dt); if (S.phase === "over") return; }
   if (S.phase === "wave") {
@@ -2425,7 +2427,7 @@ let saver = false;
 const liveNow = () => !!S && S.phase === "wave" && !paused && $("startCard").hidden;
 function nextFrame() {
   if (drag || (liveNow() && !saver)) return requestAnimationFrame(frame);
-  const idle = !S || paused || S.phase === "over" || !$("startCard").hidden || !$("modal").hidden;
+  const idle = !S || paused || S.phase === "over" || !$("startCard").hidden || modalUp;
   setTimeout(() => requestAnimationFrame(frame), idle || (saver && !liveNow()) ? 40 : saver ? 26 : 22);
 }
 function frame(now) {
@@ -2452,7 +2454,7 @@ function frame(now) {
   ambient(dt);
   musicTick();
   // behind a card, while paused or after the keep falls, only the gentle scenery moves: redraw at ~20 fps (4 with reduced motion) to save battery
-  const idle = !running && (!S || paused || S.phase === "over" || !$("startCard").hidden || !$("modal").hidden);
+  const idle = !running && (!S || paused || S.phase === "over" || !$("startCard").hidden || modalUp);
   if (!idle || drag || now - lastDraw >= (reduceMotion ? 250 : 50)) { render(); lastDraw = now; }
   hudTick();
   nextFrame();
@@ -3010,7 +3012,7 @@ $("btnLogo").addEventListener("click", () => {
 $("btnQuit").addEventListener("click", () => { if (S && S.phase === "build") persist(); paused = false; $("pauseCard").hidden = true; $("btnPause").textContent = "Pause"; showStart(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden && S && S.phase === "wave") setPaused(true); if (document.hidden) audioRest(); else if (AC) audio(); });
 document.addEventListener("keydown", ev => {
-  if (!$("modal").hidden) { if (ev.key === "Escape") closeModal(); return; }
+  if (modalUp) return;   // the dialog closes itself on Escape
   if (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "SELECT") return;
   const onControl = ev.target.closest && ev.target.closest("button, a, summary, [tabindex]");
   if (ev.code === "Space" && !onControl) { ev.preventDefault(); if (S && S.phase === "build" && $("startCard").hidden && !paused) startWave(); }
@@ -3057,7 +3059,7 @@ function readName() {
 }
 // the start menu covers the page, so while it's up the page behind can't be reached and messages show on top of it
 function setStart(on) {
-  $("startCard").hidden = !on; $("wrap").inert = on || !$("modal").hidden;
+  $("startCard").hidden = !on; $("wrap").inert = on;
   (on ? $("startCard") : $("stage")).append($("toast"));
   if (on) $("startCard").firstElementChild.scrollTop = 0;
 }
@@ -3083,26 +3085,25 @@ function showStart() {
   hn.textContent = r ? `House rank ${ROMAN(r)}: every new game starts with +${HOUSE.dmg * r}% tower damage and +${HOUSE.gold * r}% gold, rarer heirlooms and more random events.` : "";
   renderTwistBtn(); renderHl(); renderPanel();
 }
-let modalDone = null, modalFrom = null;
+let modalUp = false, modalDone = null;
 function openModal(build, onClose) {
   hallHome();
   const card = $("modalCard"); wipe(card); build(card);
-  if ($("modal").hidden) modalFrom = document.activeElement;
   const h = card.querySelector("h2, h3");
-  if (h) { h.id = "modalTitle"; card.setAttribute("aria-labelledby", "modalTitle"); } else card.removeAttribute("aria-labelledby");
-  modalDone = onClose || null; $("modal").hidden = false; $("wrap").inert = $("startCard").inert = true;
+  if (h) { h.id = "modalTitle"; $("modal").setAttribute("aria-labelledby", "modalTitle"); } else $("modal").removeAttribute("aria-labelledby");
+  modalDone = onClose || null; if (!modalUp) { modalUp = true; $("modal").showModal(); }
   const f = card.querySelector("button, textarea, input, select"); if (f) f.focus({ preventScroll: true });
 }
 function closeModal() {
-  if ($("modal").hidden) return;
-  hallHome();
-  $("modal").hidden = true; $("startCard").inert = false; $("wrap").inert = !$("startCard").hidden; const f = modalDone; modalDone = null; if (f) f();
+  if (!modalUp) return;
+  modalUp = false; hallHome();
+  $("modal").close(); const f = modalDone; modalDone = null; if (f) f();
   if (!$("startCard").hidden) showStart();
-  const back = modalFrom; modalFrom = null;
-  if (back && back.isConnected && back.offsetParent !== null && !back.disabled) back.focus({ preventScroll: true });
-  else if (!$("startCard").hidden) $("btnNew").focus({ preventScroll: true });
+  // closing puts the focus back where it was; if that's gone, the start menu's main button takes it
+  if (!$("startCard").hidden && document.activeElement === document.body) $("btnNew").focus({ preventScroll: true });
 }
 $("modal").addEventListener("click", ev => { if (ev.target === $("modal")) closeModal(); });
+$("modal").addEventListener("close", () => { if (!$("modal").open) closeModal(); });   // closed by the browser (Escape, Android's back): tidy up after it
 /* ---------- bestiary: every monster, with its numbers and how to beat it ----------
    Monsters you haven't met yet are shadows until they turn up (or until you've held the keep past their first level). */
 const beastDef = k => (ENEMIES[k] && foeDef(k)) || BOSSES.find(b => b.key === k);
