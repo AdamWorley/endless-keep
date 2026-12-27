@@ -18,6 +18,7 @@ globalThis.__EK = {
   begin, startWave, update, checkSeason, lightAt, makeSave, placeTower, canBuild, gridSnap, tStats, upCost, tCost, keepStats, lockOf, glowReach,
   chop, plantSapling, plantCost, treeStage, woodValue, GROWTH, repairCost, wallCost, treasCost, treasPay, FORT, curEv, chooseEvent, EVENTS,
   TOWERS, TORDER, ENEMIES, get ROAD() { return ROAD; }, posAt, distRoad, CELL, W, H, CASTLE, dragonAt, bossFor, planFor, goldScale,
+  LIMITS: typeof LIMITS === "object" ? LIMITS : null,   // older copies of the game may not have them
   RULES_VERSION, GAME_VERSION, get MAP() { return MAP; }, DEFAULT_MAP,
   makeWave, ACH, cleanName, isProfane,   // the leaderboard tests check its copies of these rules against the game
   MAPS: typeof MAPS === "object" ? MAPS : null, readMap, setMap: typeof setMap === "function" ? setMap : null,   // built-in maps (older copies may not have them)

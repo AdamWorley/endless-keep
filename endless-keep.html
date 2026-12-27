@@ -1057,7 +1057,7 @@ function restore(sv) {
   if (sv.hex && HEXES[sv.hex.id]) S.hex = { id: sv.hex.id, until: int(sv.hex.until, 0, 1e6, 0) };
   if (sv.wish && WISHES[sv.wish.id]) S.wish = { id: sv.wish.id, n: int(sv.wish.n, 1, 9, WISHES[sv.wish.id]), until: int(sv.wish.until, 0, 1e6, 0),
     also: (Array.isArray(sv.wish.also) ? sv.wish.also : []).filter(w => Array.isArray(w) && WISHES[w[0]]).slice(0, 2).map(([k, n]) => [k, int(n, 1, 9, WISHES[k])]) };
-  if (Array.isArray(sv.plan) && sv.planL === S.level && sv.plan.every(q => q && (q.k === "boss" || ENEMIES[q.k]))) { S.plan = sv.plan; S.planL = S.level; S.ev = sv.ev && EVENTS[sv.ev.id] && sv.ev.L === S.level ? { id: sv.ev.id, L: sv.ev.L, choice: sv.ev.choice || null } : null; }
+  if (Array.isArray(sv.plan) && sv.plan.length <= LIMITS.queue && sv.planL === S.level && sv.plan.every(q => q && (q.k === "boss" || ENEMIES[q.k]))) { S.plan = sv.plan; S.planL = S.level; S.ev = sv.ev && EVENTS[sv.ev.id] && sv.ev.L === S.level ? { id: sv.ev.id, L: sv.ev.L, choice: sv.ev.choice || null } : null; }
   if (typeof sv.lbt === "string" && sv.lbt.length < 200) S.lbt = sv.lbt;   // the shared board's ticket for this run
   const gone = new Set(sv.cleared || []);
   S.trees = S.trees.filter(tr => !gone.has(tr.id) && !S.towers.some(t => Math.hypot(t.x - tr.x, t.y - tr.y) < 34));
@@ -1087,18 +1087,23 @@ function tone(f, dur, type = "sine", vol = .05, slide = 0, delay = 0) {
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.02);
 }
+// one second of noise, made once and shared by every burst (so none may last longer than that)
+let noiseB = null;
+function noiseBuf() {
+  if (!noiseB) { noiseB = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const d = noiseB.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  return noiseB;
+}
 function noise(dur, vol = .05, freq = 600) {
   if (!sound || !AC) return;
-  const n = Math.floor(AC.sampleRate * dur), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
-  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
-  s.buffer = b; f.type = "lowpass"; f.frequency.value = freq; g.gain.value = vol;
-  s.connect(f).connect(g).connect(AC.destination); s.start();
+  const t = AC.currentTime, s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  s.buffer = noiseBuf(); f.type = "lowpass"; f.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.linearRampToValueAtTime(0, t + dur);
+  s.connect(f).connect(g).connect(AC.destination); s.start(t, Math.random() * (1 - dur), dur);
 }
 function sfx(name) {
   if (!sound || !AC) return;
-  const now = performance.now(), gap = { shoot: 70, magic: 90, boom: 90, coin: 60, hit: 50, party: 220 }[name] || 0;
-  if (gap && now - (lastS[name] || 0) < gap) return; lastS[name] = now;
+  const now = performance.now(), gap = { shoot: 70, magic: 90, boom: 90, coin: 60, hit: 50, party: 220 }[name] || 30;   // every sound has a gap, so a crowd dying at once can't pile up voices
+  if (now - (lastS[name] || 0) < gap) return; lastS[name] = now;
   switch (name) {
     case "shoot": tone(900 + Math.random() * 120, .05, "triangle", .018); break;
     case "magic": tone(520, .16, "sine", .035, 820); break;
@@ -1181,11 +1186,9 @@ function mSurf(t, dur, big) {
   src.connect(f).connect(g).connect(mBus); src.start(t); src.stop(t + dur + .05);
 }
 // a burst of noise for drums: low (a thump) or snap (a dry crack)
-let mNoiseBuf = null;
 function mDrum(t, kind) {
-  if (!mNoiseBuf) { mNoiseBuf = AC.createBuffer(1, AC.sampleRate * .25, AC.sampleRate); const d = mNoiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), low = kind === "low";
-  src.buffer = mNoiseBuf; f.type = low ? "lowpass" : "bandpass"; f.frequency.value = low ? 220 : 1800;
+  src.buffer = noiseBuf(); f.type = low ? "lowpass" : "bandpass"; f.frequency.value = low ? 220 : 1800;
   g.gain.setValueAtTime(low ? .16 : .045, t); g.gain.exponentialRampToValueAtTime(.0001, t + (low ? .22 : .09));
   src.connect(f).connect(g).connect(mBus); src.start(t); src.stop(t + .25);
 }
@@ -1238,6 +1241,12 @@ let seasonI = 0, season = SEASONS[0], bgOld = null, fadeT = 0, amb = [];
 /* ---------- seeded scenery ---------- */
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const bg = document.createElement("canvas"); bg.width = W * 2; bg.height = H * 2;
+// the browser can drop every canvas's pixels (a GPU reset, sleep): repaint the ones that aren't redrawn each frame
+bg.addEventListener("contextrestored", () => {
+  buildBg(); if (watchOnly()) return;
+  drag = null; floatEl.hidden = true;   // a drag can't outlive the tile it started on
+  renderPalette(); renderPanel(); renderUpNext();
+});
 function ell(c, x, y, rx, ry) { c.beginPath(); c.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, Math.PI * 2); c.fill(); }
 function tri(c, a, b, d, e, f, g) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.lineTo(f, g); c.closePath(); c.fill(); }
 function star(c, x, y, r) { c.beginPath(); for (let i = 0; i < 8; i++) { const q = i * Math.PI / 4, d = i % 2 ? r * .4 : r; c.lineTo(x + Math.cos(q) * d, y + Math.sin(q) * d); } c.closePath(); c.fill(); }
@@ -2118,6 +2127,13 @@ function gameOver() {
   renderPanel(); updateHud();
 }
 
+// the most of each thing there can be at once, well above what levels 1 to 650 reach (fx 1314, texts 38, enemies 53, shots 71, queue 63).
+// Effects are only looks, so the oldest are dropped. The rest are the game itself: going over is a bug, so it's reported and nothing is lost
+const LIMITS = { fx: 1500, texts: 100, enemies: 500, shots: 1000, queue: 200 }, overLimit = new Set();
+function checkLimits() {
+  for (const k of ["fx", "texts"]) if (S[k].length > LIMITS[k]) S[k].splice(0, S[k].length - LIMITS[k]);
+  for (const k of ["enemies", "shots", "queue"]) if (S[k].length > LIMITS[k] && !overLimit.has(k)) { overLimit.add(k); console.error(`${k}: ${S[k].length} is over the limit of ${LIMITS[k]} at level ${S.level}`); }
+}
 function update(dt) {
   time += dt;
   if (!S || S.phase === "over") return;
@@ -2201,6 +2217,7 @@ function update(dt) {
   S.fx = S.fx.filter(f => f.life > 0);
   for (const t of S.texts) { t.life -= dt; t.y -= 22 * dt; }
   S.texts = S.texts.filter(t => t.life > 0);
+  checkLimits();
   if (S.phase === "wave" && !S.vs && !S.queue.length && !S.enemies.length && !(S.born && S.born.length)) clearWave();
 }
 
@@ -2353,7 +2370,7 @@ function render() {
 function checkSeason() {
   const i = seasonIdx(S ? S.level : 1);
   if (i === seasonI) return;
-  bgOld = document.createElement("canvas"); bgOld.width = bg.width; bgOld.height = bg.height; bgOld.getContext("2d").drawImage(bg, 0, 0);
+  bgOld = bgOld || document.createElement("canvas"); bgOld.width = bg.width; bgOld.height = bg.height; bgOld.getContext("2d").drawImage(bg, 0, 0);
   seasonI = i; season = SEASONS[i]; buildBg(); fadeT = 1.5; amb = [];
   if (S && S.phase === "build" && $("startCard").hidden) toast(season.msg + (newRules() ? " " + season.rule : ""));
 }
@@ -2498,6 +2515,8 @@ cv.addEventListener("pointerleave", () => { hoverPt = kbd ? { ...kbd } : null; }
 
 /* ---------- side panel ---------- */
 function fmt(n) { return Math.round(n).toLocaleString(); }
+// empty a panel, freeing its icons' pixels now: they're redrawn every level, and garbage collection can leave thousands waiting
+function wipe(box) { box.querySelectorAll("canvas").forEach(c => { c.width = 0; }); box.textContent = ""; }
 function towerIcon(type, lvl = 1) {
   const c = document.createElement("canvas"); c.width = 68; c.height = 68; c.className = "ico";
   const g = c.getContext("2d"); g.scale(68 / 90, 68 / 90);
@@ -2515,7 +2534,7 @@ function renderPanel() {
   const ae = document.activeElement;
   if (ae && ae.id === "dragonName" && ae.isConnected && S && S.phase !== "over" && sel && sel.kind === "tower" && sel.t === namingDragon && S.towers.includes(namingDragon)) { panelStale = true; return; }
   panelStale = false;
-  const p = $("selPanel"); p.textContent = "";
+  const p = $("selPanel"); wipe(p);
   updatePalette();
   if (!S || S.phase === "over") { p.append(el("h3", "", "Your defences"), el("p", "hint", "Start a game to begin building.")); return; }
   if (!sel) {
@@ -2759,7 +2778,7 @@ function beastBounds(key, def) {
     const n = 360, sc = n / (def.r * 10), c = document.createElement("canvas"); c.width = c.height = n;
     const g = c.getContext("2d", { willReadFrequently: true }); g.translate(n / 2, n / 2); g.scale(sc, sc);
     enemyBody(g, { k: key, r: def.r, col: def.col, t: .35, e: 1 });
-    const d = g.getImageData(0, 0, n, n).data; let x0 = n, y0 = n, x1 = -1, y1 = -1;
+    const d = g.getImageData(0, 0, n, n).data; c.width = 0; let x0 = n, y0 = n, x1 = -1, y1 = -1;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (d[(y * n + x) * 4 + 3] > 16) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     if (x1 >= x0) {
       // the middle is where the drawing's weight sits (the body, mostly), so an axe or a club sticking out doesn't
@@ -2802,7 +2821,7 @@ function chip(cls, icon, text) {
 }
 // the Keeper's view of a live match: the clock, the Dark Lord's latest moves, and what the Spyglass shows
 function renderVsUpNext() {
-  const V = S.vs, box = $("upNext"), later = $("upLater"); box.textContent = ""; later.textContent = ""; later.previousElementSibling.textContent = "Later";
+  const V = S.vs, box = $("upNext"), later = $("upLater"); wipe(box); wipe(later); later.previousElementSibling.textContent = "Later";
   $("upTitle").textContent = `${vsClock(vsLeft())} to hold`;
   if (!V.dl) box.append(chip("plain", null, "The Dark Lord has left"));
   V.log.slice(0, 3).forEach(n => box.append(chip("plain", null, n.msg)));
@@ -2811,7 +2830,7 @@ function renderVsUpNext() {
   later.hidden = later.previousElementSibling.hidden = false;
 }
 function renderUpNext() {
-  const box = $("upNext"); box.textContent = "";
+  const box = $("upNext"); wipe(box);
   if (!S) return;
   if (watchOnly()) return;
   if (S.vs) return renderVsUpNext();
@@ -2834,7 +2853,7 @@ function renderUpNext() {
   if (L % 10 === 0) { const b = bossFor(L); box.append(beastChip("boss", b.key, b, "Boss: " + b.name + (b.fly ? " (flying)" : ""))); }
   const counts = new Map(); plan.forEach(q => { if (q.k !== "boss") counts.set(q.k, (counts.get(q.k) || 0) + 1); });
   [...counts].sort((a, b) => b[1] - a[1]).forEach(([k, n]) => box.append(beastChip(ENEMIES[k].fly ? "fly" : "", k, null, `${n} × ${ENEMIES[k].name}` + (ENEMIES[k].fly ? " (flying)" : ""))));
-  const later = $("upLater"); later.textContent = "";
+  const later = $("upLater"); wipe(later);
   // bosses and new monsters are only hinted one level ahead, so each one is still a bit of a surprise
   const N = L + 1;
   if (N % 10 === 0) { const b = bossFor(N), secret = b.back && !meta.back.includes(b.key);   // a returning boss you haven't met stays a mystery until its level
@@ -2878,7 +2897,7 @@ function dragMove(ev) {
 }
 function showInfo(k) { sel = { kind: "info", type: k }; renderPanel(); }
 function renderPalette() {
-  const pal = $("palette"); pal.textContent = ""; pal.style.setProperty("--cols", TORDER.length);
+  const pal = $("palette"); wipe(pal); pal.style.setProperty("--cols", TORDER.length);
   for (const k of TORDER) {
     const d = towerDef(k), b = el("button", "tile"); b.dataset.type = k;
     b.append(towerIcon(k), el("span", "tn", SHORT[k]), el("span", "tr", d.role), el("span", "tc", tCost(k) + " g"));
@@ -3046,7 +3065,7 @@ function showStart() {
 }
 let modalDone = null, modalFrom = null;
 function openModal(build, onClose) {
-  const card = $("modalCard"); card.textContent = ""; build(card);
+  const card = $("modalCard"); wipe(card); build(card);
   if ($("modal").hidden) modalFrom = document.activeElement;
   const h = card.querySelector("h2, h3");
   if (h) { h.id = "modalTitle"; card.setAttribute("aria-labelledby", "modalTitle"); } else card.removeAttribute("aria-labelledby");
@@ -4310,7 +4329,7 @@ function renderDL() {
   // summon bar under the map
   const bk = [S.level, S.phase, V.dread, V.ready.d].join("|");
   if (bk !== barKey) {
-    barKey = bk; const pal = $("palette"); pal.textContent = ""; pal.style.removeProperty("--cols");
+    barKey = bk; const pal = $("palette"); wipe(pal); pal.style.removeProperty("--cols");
     vsAvail().forEach(k => {
       const c = wave ? Math.ceil(VS_UNIT(k) * 1.25) : VS_UNIT(k), b = el("button", "tile summon");
       b.append(enemyIcon(k), el("span", "tn", ENEMIES[k].name), el("span", "tc", c + " dread"));
@@ -4323,7 +4342,7 @@ function renderDL() {
   // side panel: army or spells
   const key = JSON.stringify([S.level, S.phase, V.dread, V.army, V.ready, Object.keys(V.spells).filter(id => V.spells[id] > 0)]);
   if (key !== dlKey) {
-    dlKey = key; const p = $("selPanel"); p.textContent = "";
+    dlKey = key; const p = $("selPanel"); wipe(p);
     p.append(el("h3", "", wave ? "Your army marches" : `Your army for level ${S.level}`));
     const st = el("div", "dlstat"); st.append(el("span", "", "Dread"), el("b", "", V.dread.toLocaleString())); p.append(st);
     if (!wave) {
@@ -4346,12 +4365,12 @@ function renderDL() {
     }
     // what the Dark Lord can see of the Keeper
     $("upTitle").textContent = "The Keeper";
-    const box = $("upNext"); box.textContent = "";
+    const box = $("upNext"); wipe(box);
     const counts = {}; S.towers.forEach(t => counts[t.type] = (counts[t.type] || 0) + 1);
     Object.keys(counts).forEach(t => box.append(chip("", towerIcon(t), `${counts[t]} × ${SHORT[t]}`)));
     if (!S.towers.length) box.append(chip("plain", null, "No towers yet"));
     box.append(chip("plain", null, `${S.gold.toLocaleString()} gold`), chip("plain", null, `Castle ${S.hp}/${S.maxHp}`));
-    const later = $("upLater"); later.textContent = ""; later.previousElementSibling.textContent = "Later"; later.append(chip("plain", null, `The Keeper wins by holding out for ${V.len / 60} minutes`));
+    const later = $("upLater"); wipe(later); later.previousElementSibling.textContent = "Later"; later.append(chip("plain", null, `The Keeper wins by holding out for ${V.len / 60} minutes`));
     later.hidden = later.previousElementSibling.hidden = false;
   }
 }

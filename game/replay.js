@@ -48,14 +48,14 @@ function replayStart(data) {
   RP = { meta: data.meta, frames: data.frames, i: -1, t: 0, speed: 2, playing: true, tw: null, tr: null };
   setMap(data.meta.map ? { name: "Replay", road: data.meta.map } : DEFAULT_MAP);
   modalDone = null; closeModal(); $("startCard").hidden = true; $("overCard").hidden = true; sel = null;
-  document.documentElement.classList.add("replay"); $("palette").textContent = ""; $("selPanel").textContent = "";
+  document.documentElement.classList.add("replay"); wipe($("palette")); wipe($("selPanel"));
   replaySeek(0); seasonI = seasonIdx(S.level); season = SEASONS[seasonI]; buildBg(); amb = []; fadeT = 0;
   const M = data.meta, bar = $("replayBar"), levels = [...new Set(data.frames.map(q => q.L))];
   bar.querySelector("[data-rp=title]").textContent = `${M.strategy} · seed ${M.seed} · held ${M.held} levels${M.killedBy && M.killedBy.length ? " · fell to " + M.killedBy.join(", ") : ""}`;
   const sl = bar.querySelector("input[type=range]"); sl.max = data.frames[data.frames.length - 1].g; sl.step = .1;
   const ls = bar.querySelector("select[data-rp=level]"); ls.textContent = ""; levels.forEach(L => { const o = document.createElement("option"); o.value = L; o.textContent = "Level " + L; ls.append(o); });
   // the side panel: the whole game level by level; the recorded levels can be jumped to
-  const p = $("selPanel"); p.textContent = "";
+  const p = $("selPanel"); wipe(p);
   p.append(el("h3", "", "Bot replay"), el("p", "hint", `Recorded levels ${levels[0]}–${levels[levels.length - 1]} of a game that held ${M.held}. Game ${M.game}, rules v${M.rules}. Click a recorded level to jump to it.`));
   const box = el("div", "rp-log"), tb = document.createElement("table"), body = document.createElement("tbody");
   tb.innerHTML = "<thead><tr><th>Level</th><th>Hearts lost</th><th>Gold</th><th>Towers</th><th>Event</th></tr></thead>";
