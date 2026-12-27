@@ -254,7 +254,7 @@ function openTwists() {
     const r = el("div", "row"), x = el("button", "primary", run ? "Back to the keep" : "Done"); x.addEventListener("click", closeModal); r.append(x); card.append(r);
   };
   const redraw = () => {
-    const card = $("modalCard"), y = card.scrollTop; card.textContent = ""; draw(card);
+    const card = $("modalCard"), y = card.scrollTop; wipe(card); draw(card);
     const h = card.querySelector("h2"); h.id = "modalTitle"; card.scrollTop = y;
     const f = asking ? card.querySelector(".ask .primary") : card.querySelector(`[data-tw="${shownFocus}"]`);
     if (f) f.focus({ preventScroll: true });
